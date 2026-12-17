@@ -1,0 +1,1184 @@
+openapi: 3.1.0
+info:
+  title: open-remote API
+  version: 1.0.0
+  description: |
+    Open-source, self-hostable API for remote jobs. Companies publish remote-eligible
+    Jobs; seekers search, inspect and save them; Admins moderate Reports.
+
+    Errors use RFC 9457 `application/problem+json`.
+servers:
+  - url: /
+paths:
+  /v1/openapi.json:
+    get:
+      summary: This OpenAPI document
+      responses:
+        '200':
+          description: The OpenAPI contract
+          content:
+            application/json:
+              schema:
+                type: object
+  /v1/jobs:
+    get:
+      summary: Search and list published Jobs
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: remote_type, in: query, schema: { type: string, enum: [fully_remote, hybrid] } }
+        - { name: employment_type, in: query, schema: { type: string, enum: [full_time, part_time, contract] } }
+        - { name: tags, in: query, schema: { type: string }, description: Comma-separated or repeated; AND semantics }
+        - { name: min_salary, in: query, schema: { type: number, minimum: 0 } }
+        - { name: location_restriction, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, relevance] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: A page of Jobs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobList' }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/jobs/{jobId}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      summary: Get a Job by ID
+      responses:
+        '200':
+          description: The Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      summary: Update a Job (company members only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobUpdateInput' }
+      responses:
+        '200':
+          description: The updated Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/jobs/{jobId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: Publish a draft or expired Job
+      responses:
+        '200':
+          description: The published Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/jobs/{jobId}/close:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: Close a Job early
+      responses:
+        '200':
+          description: The closed Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/jobs/{jobId}/reports:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: Report a Job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportInput' }
+      responses:
+        '201':
+          description: The created Report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/register:
+    post:
+      summary: Register a User
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterInput' }
+      responses:
+        '201':
+          description: Registered and signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/login:
+    post:
+      summary: Sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginInput' }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/refresh:
+    post:
+      summary: Rotate a session using a refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshInput' }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/logout:
+    post:
+      summary: Revoke the current session
+      responses:
+        '204':
+          description: Signed out
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/verify-email:
+    post:
+      summary: Verify an email address with a token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenInput' }
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VerifiedResponse' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/password-reset/request:
+    post:
+      summary: Request a password reset email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailInput' }
+      responses:
+        '202':
+          description: Accepted (always, to avoid account enumeration)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AcceptedResponse' }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/password-reset/confirm:
+    post:
+      summary: Reset a password with an emailed token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordResetConfirmInput' }
+      responses:
+        '200':
+          description: Password reset
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResetResponse' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/me:
+    get:
+      summary: Current User
+      responses:
+        '200':
+          description: The current User
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: Delete (anonymize) the current account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeleteAccountInput' }
+      responses:
+        '204':
+          description: Account deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/me/api-tokens:
+    get:
+      summary: List active API tokens
+      responses:
+        '200':
+          description: API tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiTokenList' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      summary: Create an API token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApiTokenInput' }
+      responses:
+        '201':
+          description: Created token (plaintext returned only here)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiTokenCreated' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/me/api-tokens/{tokenId}:
+    parameters:
+      - { name: tokenId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Revoke an API token
+      responses:
+        '204':
+          description: Revoked
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/me/saved-jobs:
+    get:
+      summary: List Saved jobs
+      responses:
+        '200':
+          description: Saved Jobs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobArray' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/me/saved-jobs/{jobId}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    put:
+      summary: Save a Job (idempotent)
+      responses:
+        '204':
+          description: Saved
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: Unsave a Job (idempotent)
+      responses:
+        '204':
+          description: Unsaved
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/companies:
+    post:
+      summary: Create a Company (creator becomes owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyCreateInput' }
+      responses:
+        '201':
+          description: The Company
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Company' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/companies/{companyId}:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+    get:
+      summary: Get a Company's public profile
+      responses:
+        '200':
+          description: The Company
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Company' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      summary: Update a Company profile (owners only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyUpdateInput' }
+      responses:
+        '200':
+          description: The updated Company
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Company' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: Delete a Company and its Jobs (owners only)
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/companies/{companyId}/jobs:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+    get:
+      summary: Public live Jobs of a Company
+      responses:
+        '200':
+          description: Live Jobs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobArray' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      summary: Create a Job for a Company (members only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobCreateInput' }
+      responses:
+        '201':
+          description: The created Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/companies/{companyId}/manage/jobs:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+    get:
+      summary: All Jobs of a Company in every status (members only)
+      responses:
+        '200':
+          description: All Jobs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobArray' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/companies/{companyId}/members:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+    get:
+      summary: List members (members only)
+      responses:
+        '200':
+          description: Members
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembershipList' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      summary: Add an existing User to the Company (owners only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemberAddInput' }
+      responses:
+        '201':
+          description: The Membership
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Membership' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/companies/{companyId}/members/me:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+    delete:
+      summary: Leave a Company (last owner cannot leave)
+      responses:
+        '204':
+          description: Left
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/companies/{companyId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Remove a member (owners only)
+      responses:
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/companies/{companyId}/transfer-ownership:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+    post:
+      summary: Transfer ownership to another member (owners only); caller becomes member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferOwnershipInput' }
+      responses:
+        '204':
+          description: Ownership transferred
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/admin/reports:
+    get:
+      summary: List Reports (admin only)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, resolved, dismissed, all], default: open } }
+      responses:
+        '200':
+          description: Reports
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportList' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/admin/reports/{reportId}:
+    parameters:
+      - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Resolve or dismiss an open Report (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportResolveInput' }
+      responses:
+        '200':
+          description: The updated Report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/admin/jobs/{jobId}/hide:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: Hide a Job (admin only, idempotent)
+      responses:
+        '200':
+          description: The hidden Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/admin/jobs/{jobId}/restore:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: Restore a hidden Job (admin only)
+      responses:
+        '200':
+          description: The restored Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/admin/users/{userId}/suspend:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Suspend a User (admin only, idempotent)
+      responses:
+        '200':
+          description: The suspended User
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/admin/users/{userId}/unsuspend:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Unsuspend a User (admin only)
+      responses:
+        '200':
+          description: The unsuspended User
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  parameters:
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CompanyId:
+      name: companyId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Authentication required or invalid credentials
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Not allowed
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: Conflicting state
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationFailed:
+      description: Validation failed
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    FieldError:
+      type: object
+      required: [path, message]
+      properties:
+        path: { type: string }
+        message: { type: string }
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/FieldError' }
+    User:
+      type: object
+      required: [id, email, is_admin, email_verified, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        is_admin: { type: boolean }
+        email_verified: { type: boolean }
+        created_at: { type: string, format: date-time }
+    AdminUser:
+      type: object
+      required: [id, email, is_admin, suspended, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        is_admin: { type: boolean }
+        suspended: { type: boolean }
+        created_at: { type: string, format: date-time }
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, access_expires_at, refresh_expires_at, token_type]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        access_expires_at: { type: string, format: date-time }
+        refresh_expires_at: { type: string, format: date-time }
+        token_type: { type: string, enum: [Bearer] }
+    AuthResponse:
+      type: object
+      required: [user, tokens]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        tokens: { $ref: '#/components/schemas/TokenPair' }
+    Company:
+      type: object
+      required: [id, name, website, logo_url, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        website: { type: ['string', 'null'] }
+        logo_url: { type: ['string', 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Membership:
+      type: object
+      required: [user_id, email, role, created_at]
+      properties:
+        user_id: { type: string, format: uuid }
+        email: { type: string }
+        role: { type: string, enum: [owner, member] }
+        created_at: { type: string, format: date-time }
+    MembershipList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Membership' }
+    Salary:
+      type: object
+      required: [min, max, currency, period]
+      properties:
+        min: { type: ['number', 'null'] }
+        max: { type: ['number', 'null'] }
+        currency: { type: string }
+        period: { type: string, enum: [year, month, hour] }
+    JobCompany:
+      type: object
+      required: [id, name, website, logo_url]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        website: { type: ['string', 'null'] }
+        logo_url: { type: ['string', 'null'] }
+    Job:
+      type: object
+      required:
+        - id
+        - company_id
+        - company
+        - title
+        - description
+        - remote_type
+        - employment_type
+        - apply_url
+        - apply_email
+        - location_restriction
+        - salary
+        - seniority
+        - tags
+        - status
+        - expires_at
+        - published_at
+        - created_at
+        - updated_at
+      properties:
+        id: { type: string, format: uuid }
+        company_id: { type: string, format: uuid }
+        company: { $ref: '#/components/schemas/JobCompany' }
+        title: { type: string }
+        description: { type: string }
+        remote_type: { type: string, enum: [fully_remote, hybrid] }
+        employment_type: { type: string, enum: [full_time, part_time, contract] }
+        apply_url: { type: ['string', 'null'] }
+        apply_email: { type: ['string', 'null'] }
+        location_restriction: { type: string }
+        salary:
+          anyOf:
+            - $ref: '#/components/schemas/Salary'
+            - type: 'null'
+        seniority: { type: ['string', 'null'] }
+        tags:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [draft, published, expired, closed, hidden] }
+        expires_at: { type: ['string', 'null'], format: date-time }
+        published_at: { type: ['string', 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    JobList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Job' }
+        pagination:
+          type: object
+          required: [total, limit, offset]
+          properties:
+            total: { type: integer }
+            limit: { type: integer }
+            offset: { type: integer }
+    JobArray:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Job' }
+    ApiTokenSummary:
+      type: object
+      required: [id, name, token_prefix, last_used_at, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        token_prefix: { type: string }
+        last_used_at: { type: ['string', 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+    ApiTokenCreated:
+      type: object
+      required: [id, name, token_prefix, token, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        token_prefix: { type: string }
+        token: { type: string }
+        created_at: { type: string, format: date-time }
+    ApiTokenList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ApiTokenSummary' }
+    ReportJob:
+      type: object
+      required: [id, title, company_id, company_name, hidden]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        company_id: { type: string, format: uuid }
+        company_name: { type: string }
+        hidden: { type: boolean }
+    Reporter:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: ['string', 'null'] }
+    Report:
+      type: object
+      required: [id, job_id, job, reporter, reason, comment, status, created_at, resolved_at]
+      properties:
+        id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        job: { $ref: '#/components/schemas/ReportJob' }
+        reporter:
+          anyOf:
+            - $ref: '#/components/schemas/Reporter'
+            - type: 'null'
+        reason: { type: string, enum: [spam, fraud, offensive, misleading, other] }
+        comment: { type: ['string', 'null'] }
+        status: { type: string, enum: [open, resolved, dismissed] }
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: ['string', 'null'], format: date-time }
+    ReportList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Report' }
+    VerifiedResponse:
+      type: object
+      required: [verified]
+      properties:
+        verified: { type: boolean }
+    AcceptedResponse:
+      type: object
+      required: [accepted]
+      properties:
+        accepted: { type: boolean }
+    ResetResponse:
+      type: object
+      required: [reset]
+      properties:
+        reset: { type: boolean }
+    RegisterInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    RefreshInput:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string }
+    TokenInput:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+    EmailInput:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+    PasswordResetConfirmInput:
+      type: object
+      required: [token, new_password]
+      properties:
+        token: { type: string }
+        new_password: { type: string, minLength: 8 }
+    DeleteAccountInput:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string }
+    ApiTokenInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+    CompanyCreateInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        website: { type: string }
+        logo_url: { type: string }
+    CompanyUpdateInput:
+      type: object
+      properties:
+        name: { type: string }
+        website: { type: ['string', 'null'] }
+        logo_url: { type: ['string', 'null'] }
+    MemberAddInput:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        role: { type: string, enum: [owner, member] }
+    TransferOwnershipInput:
+      type: object
+      required: [user_id]
+      properties:
+        user_id: { type: string, format: uuid }
+    SalaryInput:
+      type: object
+      required: [currency]
+      properties:
+        min: { type: number, minimum: 0 }
+        max: { type: number, minimum: 0 }
+        currency: { type: string }
+        period: { type: string, enum: [year, month, hour] }
+    JobCreateInput:
+      type: object
+      required: [title, description, remote_type, employment_type]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        remote_type: { type: string, enum: [fully_remote, hybrid] }
+        employment_type: { type: string, enum: [full_time, part_time, contract] }
+        apply_url: { type: string }
+        apply_email: { type: string }
+        location_restriction: { type: string }
+        salary: { $ref: '#/components/schemas/SalaryInput' }
+        seniority: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [draft, published] }
+        expires_at: { type: string, format: date-time }
+    JobUpdateInput:
+      type: object
+      properties:
+        title: { type: string }
+        description: { type: string }
+        remote_type: { type: string, enum: [fully_remote, hybrid] }
+        employment_type: { type: string, enum: [full_time, part_time, contract] }
+        apply_url: { type: ['string', 'null'] }
+        apply_email: { type: ['string', 'null'] }
+        location_restriction: { type: string }
+        salary:
+          anyOf:
+            - $ref: '#/components/schemas/SalaryInput'
+            - type: 'null'
+        seniority: { type: ['string', 'null'] }
+        tags:
+          type: ['array', 'null']
+          items: { type: string }
+        expires_at: { type: string, format: date-time }
+    ReportInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, enum: [spam, fraud, offensive, misleading, other] }
+        comment: { type: string }
+    ReportResolveInput:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [resolved, dismissed] }

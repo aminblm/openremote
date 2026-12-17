@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: open_remote
+      POSTGRES_PASSWORD: open_remote
+      POSTGRES_DB: open_remote
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U open_remote -d open_remote']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://open_remote:open_remote@db:5432/open_remote
+      PORT: 3000
+      MAIL_TRANSPORT: console
+      DOCS_ENABLED: 'true'
+      MIGRATE_ON_START: 'true'
+    ports:
+      - '3000:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
