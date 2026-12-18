@@ -10,6 +10,8 @@
  *   DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres npm run migrate
  *   DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres npm run dev
  */
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
@@ -17,6 +19,7 @@ const port = Number(process.env.DEV_DB_PORT ?? 5432);
 const dataDir = process.env.DEV_DB_DIR ?? 'data/dev-db';
 
 async function main(): Promise<void> {
+  await mkdir(path.dirname(dataDir), { recursive: true });
   const db = await PGlite.create(dataDir);
   const server = new PGLiteSocketServer({ db, port, host: '127.0.0.1', maxConnections: 50 });
   await server.start();
