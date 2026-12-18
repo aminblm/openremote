@@ -51,7 +51,7 @@ export function meRouter(ctx: AppContext): Router {
          SET email = $1, password_hash = NULL, is_admin = false, verified_at = NULL,
              suspended_at = NULL, deleted_at = $2, updated_at = $2
          WHERE id = $3`,
-        [`deleted-${userId}@open-remote.invalid`, now, userId],
+        [`deleted-${userId}@openremote.invalid`, now, userId],
       );
       await client.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM api_tokens WHERE user_id = $1', [userId]);

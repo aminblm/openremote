@@ -1,7 +1,7 @@
 /**
  * Starts a persistent local PostgreSQL-compatible database for development
  * using PGlite (PostgreSQL compiled to WebAssembly) exposed over the Postgres
- * wire protocol, so Docker is not required to hack on open-remote.
+ * wire protocol, so Docker is not required to hack on openremote.
  *
  *   npm run dev:db
  *

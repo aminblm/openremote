@@ -56,8 +56,8 @@ export function authRouter(ctx: AppContext): Router {
 
     await sendSafely(
       email!,
-      'Verify your open-remote email',
-      `Welcome to open-remote!\n\nVerification token: ${created.verifyToken}\n\nThis token expires in ${Math.round(config.verifyTokenTtlSeconds / 3600)} hour(s).`,
+      'Verify your openremote email',
+      `Welcome to openremote!\n\nVerification token: ${created.verifyToken}\n\nThis token expires in ${Math.round(config.verifyTokenTtlSeconds / 3600)} hour(s).`,
     );
 
     res.status(201).json({ user: serializeUser(created.user), tokens: created.tokens });
@@ -176,8 +176,8 @@ export function authRouter(ctx: AppContext): Router {
       const token = await createEmailToken(pool, user.id, 'reset', config.resetTokenTtlSeconds, now);
       await sendSafely(
         user.email,
-        'Reset your open-remote password',
-        `A password reset was requested for your open-remote account.\n\nReset token: ${token}\n\nIf you did not request this, you can ignore this email.`,
+        'Reset your openremote password',
+        `A password reset was requested for your openremote account.\n\nReset token: ${token}\n\nIf you did not request this, you can ignore this email.`,
       );
     }
     res.status(202).json({ accepted: true });

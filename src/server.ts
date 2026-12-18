@@ -27,7 +27,7 @@ async function main(): Promise<void> {
   const app = createApp({ pool, config, mailer: mailerFromEnv(process.env), now: systemClock });
   const server = app.listen(config.port, config.host, () => {
     // eslint-disable-next-line no-console
-    console.log(`open-remote listening on http://${config.host}:${config.port}`);
+    console.log(`openremote listening on http://${config.host}:${config.port}`);
   });
 
   const shutdown = () => {

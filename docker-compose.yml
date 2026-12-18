@@ -2,11 +2,11 @@ services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: open_remote
-      POSTGRES_PASSWORD: open_remote
-      POSTGRES_DB: open_remote
+      POSTGRES_USER: openremote
+      POSTGRES_PASSWORD: openremote
+      POSTGRES_DB: openremote
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U open_remote -d open_remote']
+      test: ['CMD-SHELL', 'pg_isready -U openremote -d openremote']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -16,7 +16,7 @@ services:
   app:
     build: .
     environment:
-      DATABASE_URL: postgres://open_remote:open_remote@db:5432/open_remote
+      DATABASE_URL: postgres://openremote:openremote@db:5432/openremote
       PORT: 3000
       MAIL_TRANSPORT: console
       DOCS_ENABLED: 'true'

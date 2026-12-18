@@ -1,6 +1,6 @@
 # Glossary
 
-The shared language of open-remote. Terms here are canonical; code, API contracts, and documentation use these names.
+The shared language of openremote. Terms here are canonical; code, API contracts, and documentation use these names.
 
 ## User
 
@@ -16,7 +16,7 @@ The link between a User and a Company, carrying the role `owner` or `member`. Me
 
 ## Job
 
-A remote-eligible posting owned by a Company. A Job has a lifecycle status, an expiry, and an apply target. open-remote does not process applications.
+A remote-eligible posting owned by a Company. A Job has a lifecycle status, an expiry, and an apply target. openremote does not process applications.
 
 ## Remote type
 
@@ -28,7 +28,7 @@ An optional, free-form description of where a Job's remote work is restricted (f
 
 ## Apply target
 
-Where a seeker applies for a Job: an external URL, an email address, or both. open-remote treats it as an opaque destination.
+Where a seeker applies for a Job: an external URL, an email address, or both. openremote treats it as an opaque destination.
 
 ## Job status
 

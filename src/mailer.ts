@@ -68,7 +68,7 @@ export function mailerFromEnv(env: NodeJS.ProcessEnv = process.env): Mailer {
       secure: ['1', 'true', 'yes'].includes((env.SMTP_SECURE ?? '').toLowerCase()),
       user: env.SMTP_USER,
       pass: env.SMTP_PASS,
-      from: env.MAIL_FROM ?? 'open-remote@localhost',
+      from: env.MAIL_FROM ?? 'openremote@localhost',
     });
   }
   return new ConsoleMailer();

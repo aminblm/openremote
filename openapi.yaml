@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: open-remote API
+  title: openremote API
   version: 1.0.0
   description: |
     Open-source, self-hostable API for remote jobs. Companies publish remote-eligible

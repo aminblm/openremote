@@ -1,6 +1,6 @@
-# open-remote
+# openremote
 
-An open-source, self-hostable, API-first job board for **remote jobs**. Companies publish remote-eligible Jobs through a documented REST API; job seekers search, inspect and save them; Admins moderate Reports. Applying happens on the employer's side via each Job's Apply target — open-remote is **discovery only**.
+An open-source, self-hostable, API-first job board for **remote jobs**. Companies publish remote-eligible Jobs through a documented REST API; job seekers search, inspect and save them; Admins moderate Reports. Applying happens on the employer's side via each Job's Apply target — openremote is **discovery only**.
 
 - **Contract:** [`openapi.yaml`](./openapi.yaml) (OpenAPI 3.1, spec-first; responses are validated against it in tests)
 - **Docs UI:** `/docs` (toggle with `DOCS_ENABLED=false`), contract served at `/v1/openapi.json`
@@ -28,7 +28,7 @@ Requires Node.js 20+ and PostgreSQL 14+ (full-text search and generated columns 
 
 ```bash
 npm install
-export DATABASE_URL=postgres://postgres:postgres@localhost:5432/open_remote
+export DATABASE_URL=postgres://postgres:postgres@localhost:5432/openremote
 npm run migrate
 npm run dev            # run src/ directly with tsx (no build step)
 ```
@@ -37,7 +37,7 @@ For a production-style run, compile first:
 
 ```bash
 npm run build
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/open_remote npm start
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/openremote npm start
 ```
 
 Configuration is read from the process environment. `.env.example` lists every variable, but the server does **not** load `.env` automatically — export the variables in your shell, pass them to Docker, or use your process manager's environment configuration.
@@ -82,7 +82,7 @@ All configuration is via environment variables.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/open_remote` | PostgreSQL connection string |
+| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/openremote` | PostgreSQL connection string |
 | `PORT` / `HOST` | `3000` / `0.0.0.0` | Listen address |
 | `MIGRATE_ON_START` | `true` | Run pending migrations when the server boots |
 | `ADMIN_EMAIL` | — | Promote this existing User to Admin on startup |
@@ -93,7 +93,7 @@ All configuration is via environment variables.
 | `RESET_TOKEN_TTL_SECONDS` | `3600` | Password reset token lifetime |
 | `DEFAULT_JOB_TTL_DAYS` | `30` | Default expiry set when a Job is published |
 | `MAIL_TRANSPORT` | `console` | `console`, `memory`, or `smtp` |
-| `MAIL_FROM` | `open-remote@localhost` | Sender address |
+| `MAIL_FROM` | `openremote@localhost` | Sender address |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` | — | SMTP settings when `MAIL_TRANSPORT=smtp` |
 | `RATE_LIMIT_ENABLED` | `true` | Toggle fixed-window rate limiting |
 | `RATE_LIMIT_PUBLIC_PER_MINUTE` | `120` | Per-IP limit on public reads (`/v1/jobs`, `/v1/companies/...`) |
