@@ -28,17 +28,53 @@ Requires Node.js 20+ and PostgreSQL 14+ (full-text search and generated columns 
 
 ```bash
 npm install
-cp .env.example .env   # optional; see configuration below
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/open_remote npm run migrate
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/open_remote npm run dev
+export DATABASE_URL=postgres://postgres:postgres@localhost:5432/open_remote
+npm run migrate
+npm run dev            # run src/ directly with tsx (no build step)
 ```
 
-No local PostgreSQL? `npm run dev:db` starts a persistent, PostgreSQL-compatible PGlite database exposed over the Postgres wire protocol on port 5432 (`postgres`/`postgres`, database `postgres`), then in another terminal run:
+For a production-style run, compile first:
 
 ```bash
-DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres npm run migrate
-DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres npm run dev
+npm run build
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/open_remote npm start
 ```
+
+Configuration is read from the process environment. `.env.example` lists every variable, but the server does **not** load `.env` automatically — export the variables in your shell, pass them to Docker, or use your process manager's environment configuration.
+
+### Running locally with PGlite (no PostgreSQL install)
+
+`npm run dev:db` starts a persistent, PostgreSQL-compatible **PGlite** database (PostgreSQL compiled to WebAssembly) exposed over the Postgres wire protocol on port 5432 (`postgres`/`postgres`, database `postgres`). In another terminal:
+
+```bash
+export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres
+npm run migrate
+npm run dev
+```
+
+The database persists under `data/dev-db`; delete that directory to start fresh. Override the port or location with `DEV_DB_PORT` / `DEV_DB_DIR`. PGlite is intended for local development and tests, not production.
+
+Once the server is up, check it with:
+
+```bash
+curl http://localhost:3000/healthz          # {"status":"ok"}
+curl http://localhost:3000/v1/jobs          # {"data":[],"pagination":{...}}
+```
+
+Interactive API docs live at `http://localhost:3000/docs`.
+
+## Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev:db` | Start the persistent PGlite dev database (no Docker/PostgreSQL needed) |
+| `npm run migrate` | Apply pending SQL migrations |
+| `npm run dev` | Run the TypeScript server with `tsx` |
+| `npm run build` | Compile `src/` to `dist/` |
+| `npm start` | Run the compiled server (`dist/server.js`) |
+| `npm test` | Run the HTTP-seam test suite |
+| `npm run typecheck` | Type-check without emitting |
+| `npm run cli -- <command>` | Run the CLI (`migrate`, `grant-admin <email>`) |
 
 ## Configuration
 
@@ -109,7 +145,7 @@ Tests drive the real HTTP API over a PostgreSQL wire-protocol connection and val
 openapi.yaml            API contract (served at /v1/openapi.json)
 migrations/             SQL migrations
 src/                    Express server, routes, auth, jobs, validation, rate limiting
-scripts/dev-db.ts       Local embedded PostgreSQL for development
+scripts/dev-db.ts       Local PGlite database (Postgres wire protocol) for development
 test/                   HTTP-seam tests + harness
 docs/                   Spec and ADRs
 .scratch/               Ticket breakdown for v1
