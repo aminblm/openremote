@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded in part by [0003](0003-same-origin-spa-web-frontend.md) (the API-only product surface); the self-hostable, spec-first, injected-side-effect decisions remain in force.
 
 ## Context
 

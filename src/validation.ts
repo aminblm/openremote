@@ -123,7 +123,23 @@ export class Fields {
     return value;
   }
 
-  stringArray(key: string, opts: { maxItems?: number; itemMaxLength?: number } = {}): string[] | undefined {
+  boolean(key: string, opts: { required?: boolean } = {}): boolean | undefined {
+    const value = this.src[key];
+    if (value === undefined || value === null) {
+      if (opts.required) this.fail(key, 'is required');
+      return undefined;
+    }
+    if (typeof value !== 'boolean') {
+      this.fail(key, 'must be a boolean');
+      return undefined;
+    }
+    return value;
+  }
+
+  stringArray(
+    key: string,
+    opts: { maxItems?: number; itemMaxLength?: number; lowercase?: boolean; dedupeCaseInsensitive?: boolean } = {},
+  ): string[] | undefined {
     const value = this.src[key];
     if (value === undefined || value === null) return undefined;
     if (!Array.isArray(value)) {
@@ -132,15 +148,18 @@ export class Fields {
     }
     const maxItems = opts.maxItems ?? 20;
     const itemMaxLength = opts.itemMaxLength ?? 40;
+    const lowercase = opts.lowercase ?? true;
+    const dedupeCaseInsensitive = opts.dedupeCaseInsensitive ?? false;
     if (value.length > maxItems) this.fail(key, `must contain at most ${maxItems} items`);
     const cleaned: string[] = [];
+    const seen = new Set<string>();
     for (let i = 0; i < value.length; i++) {
       const item = value[i];
       if (typeof item !== 'string') {
         this.fail(`${key}[${i}]`, 'must be a string');
         continue;
       }
-      const trimmed = item.trim().toLowerCase();
+      const trimmed = lowercase ? item.trim().toLowerCase() : item.trim();
       if (trimmed.length === 0) {
         this.fail(`${key}[${i}]`, 'must not be empty');
         continue;
@@ -149,7 +168,10 @@ export class Fields {
         this.fail(`${key}[${i}]`, `must be at most ${itemMaxLength} characters`);
         continue;
       }
-      if (!cleaned.includes(trimmed)) cleaned.push(trimmed);
+      const dedupeKey = dedupeCaseInsensitive ? trimmed.toLowerCase() : trimmed;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      cleaned.push(trimmed);
     }
     return cleaned;
   }

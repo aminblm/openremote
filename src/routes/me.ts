@@ -2,11 +2,60 @@ import { Router } from 'express';
 import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
 import { conflict, forbidden, notFound } from '../errors.js';
-import { SUSPENDED_COMPANY_FILTER, getCompanyJobOr404 } from '../helpers.js';
+import { APPLICATION_SELECT, SUSPENDED_COMPANY_FILTER, getCompanyJobOr404 } from '../helpers.js';
 import { requireAuth } from '../middleware.js';
 import { generateToken, hashToken, verifyPassword } from '../security.js';
-import { iso, serializeJob, serializeUser } from '../serializers.js';
+import {
+  iso,
+  serializeApplication,
+  serializeCandidateProfile,
+  serializeCompany,
+  serializeJob,
+  serializeUser,
+} from '../serializers.js';
 import { Fields, parseUuidParam, requireObjectBody } from '../validation.js';
+
+function optionalText(f: Fields, key: string, max: number): string | null {
+  const raw = f.raw(key);
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') {
+    f.fail(key, 'must be a string');
+    return null;
+  }
+  const value = raw.trim();
+  if (value.length === 0) return null;
+  if (value.length > max) {
+    f.fail(key, `must be at most ${max} characters`);
+    return null;
+  }
+  return value;
+}
+
+function optionalHttpUrl(f: Fields, key: string): string | null {
+  const raw = f.raw(key);
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') {
+    f.fail(key, 'must be a string');
+    return null;
+  }
+  const value = raw.trim();
+  if (value.length === 0) return null;
+  if (value.length > 2048) {
+    f.fail(key, 'must be at most 2048 characters');
+    return null;
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      f.fail(key, 'must be a valid http(s) URL');
+      return null;
+    }
+  } catch {
+    f.fail(key, 'must be a valid http(s) URL');
+    return null;
+  }
+  return value;
+}
 
 export function meRouter(ctx: AppContext): Router {
   const router = Router();
@@ -57,9 +106,90 @@ export function meRouter(ctx: AppContext): Router {
       await client.query('DELETE FROM api_tokens WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM email_tokens WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM saved_jobs WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM candidate_profiles WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM applications WHERE applicant_id = $1', [userId]);
       await client.query('DELETE FROM company_members WHERE user_id = $1', [userId]);
     });
     res.status(204).send();
+  });
+
+  router.get('/companies', async (req, res) => {
+    const result = await pool.query(
+      `SELECT c.*, cm.role
+       FROM company_members cm JOIN companies c ON c.id = cm.company_id
+       WHERE cm.user_id = $1
+       ORDER BY lower(c.name) ASC, c.name ASC, c.id ASC`,
+      [req.authUser!.id],
+    );
+    res.status(200).json({
+      data: result.rows.map((row) => ({ ...serializeCompany(row), role: row.role as 'owner' | 'member' })),
+    });
+  });
+
+  router.get('/candidate-profile', async (req, res) => {
+    const result = await pool.query('SELECT * FROM candidate_profiles WHERE user_id = $1', [
+      req.authUser!.id,
+    ]);
+    if (result.rowCount === 0) throw notFound('Candidate profile not found');
+    res.status(200).json(serializeCandidateProfile(result.rows[0]));
+  });
+
+  router.put('/candidate-profile', async (req, res) => {
+    const f = new Fields(requireObjectBody(req.body));
+    const displayName = f.string('display_name', { required: true, max: 120 });
+    const headline = optionalText(f, 'headline', 160);
+    const summary = optionalText(f, 'summary', 5000);
+    const websiteUrl = optionalHttpUrl(f, 'website_url');
+    const linkedinUrl = optionalHttpUrl(f, 'linkedin_url');
+    const githubUrl = optionalHttpUrl(f, 'github_url');
+    let skills: string[] = [];
+    if (f.has('skills') && !f.isNull('skills')) {
+      skills = f.stringArray('skills', {
+        maxItems: 50,
+        itemMaxLength: 50,
+        lowercase: false,
+        dedupeCaseInsensitive: true,
+      }) ?? [];
+    }
+    f.throwIfErrors();
+
+    const now = ctx.now();
+    const result = await pool.query(
+      `INSERT INTO candidate_profiles
+         (user_id, display_name, headline, summary, skills, website_url, linkedin_url, github_url, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+       ON CONFLICT (user_id) DO UPDATE SET
+         display_name = EXCLUDED.display_name,
+         headline = EXCLUDED.headline,
+         summary = EXCLUDED.summary,
+         skills = EXCLUDED.skills,
+         website_url = EXCLUDED.website_url,
+         linkedin_url = EXCLUDED.linkedin_url,
+         github_url = EXCLUDED.github_url,
+         updated_at = EXCLUDED.updated_at
+       RETURNING *`,
+      [
+        req.authUser!.id,
+        displayName,
+        headline,
+        summary,
+        skills,
+        websiteUrl,
+        linkedinUrl,
+        githubUrl,
+        now,
+      ],
+    );
+    res.status(200).json(serializeCandidateProfile(result.rows[0]));
+  });
+
+  router.get('/applications', async (req, res) => {
+    const now = ctx.now();
+    const result = await pool.query(
+      `${APPLICATION_SELECT} WHERE a.applicant_id = $1 ORDER BY a.created_at DESC, a.id DESC`,
+      [req.authUser!.id],
+    );
+    res.status(200).json({ data: result.rows.map((row) => serializeApplication(row, now)) });
   });
 
   router.get('/api-tokens', async (req, res) => {

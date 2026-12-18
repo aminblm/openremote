@@ -1,11 +1,13 @@
 # openremote
 
-An open-source, self-hostable, API-first job board for **remote jobs**. Companies publish remote-eligible Jobs through a documented REST API; job seekers search, inspect and save them; Admins moderate Reports. Applying happens on the employer's side via each Job's Apply target — openremote is **discovery only**.
+An open-source, self-hostable job board for **remote jobs**: a documented REST API plus a same-origin web app. Companies publish remote-eligible Jobs, manage members and applicants, and read first-party analytics; job seekers search and filter Jobs, save them, keep a Candidate profile, and apply either on openremote or through each Job's external Apply target; Admins moderate Reports and Users.
 
 - **Contract:** [`openapi.yaml`](./openapi.yaml) (OpenAPI 3.1, spec-first; responses are validated against it in tests)
+- **Web app:** `web/` (React + TypeScript + Vite SPA, served by the API from `WEB_DIST`)
 - **Docs UI:** `/docs` (toggle with `DOCS_ENABLED=false`), contract served at `/v1/openapi.json`
 - **Domain language:** [`GLOSSARY.md`](./GLOSSARY.md)
-- **Spec:** [`docs/specs/v1.md`](./docs/specs/v1.md) · **Decisions:** [`docs/adr/`](./docs/adr)
+- **Specs:** [`docs/specs/v2.md`](./docs/specs/v2.md) (current) · [`docs/specs/v1.md`](./docs/specs/v1.md) (historical baseline)
+- **Decisions:** [`docs/adr/`](./docs/adr) (see ADR 0003 for the web app, ADR 0004 for applications and Candidate profiles)
 - **License:** MIT
 
 ## Quick start (Docker)
@@ -14,7 +16,7 @@ An open-source, self-hostable, API-first job board for **remote jobs**. Companie
 docker compose up --build
 ```
 
-The API is now on `http://localhost:3000` (Postgres is included; migrations run on start).
+The API and web app are now on `http://localhost:3000` (Postgres is included; migrations run on start). The Docker image builds `web/` and serves the SPA from `/app/web/dist`.
 
 Create the first Admin: sign up, then either set `ADMIN_EMAIL=you@example.com` in the app environment, or run the CLI:
 
@@ -33,12 +35,27 @@ npm run migrate
 npm run dev            # run src/ directly with tsx (no build step)
 ```
 
-For a production-style run, compile first:
+For a production-style run, compile the server and build the web app, then start:
 
 ```bash
 npm run build
+npm run build:web
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/openremote npm start
 ```
+
+Without `web/dist`, `npm start` serves the API only — the SPA is optional.
+
+### Web app development
+
+The web app is its own package in `web/` with its own lockfile:
+
+```bash
+npm --prefix web install
+npm run dev        # API on http://localhost:3000
+npm run dev:web    # Vite dev server on http://localhost:5173 (proxies /v1, /docs, /healthz to :3000)
+```
+
+`npm run build:web` writes `web/dist`; the API server then serves the SPA at `http://localhost:3000` with history fallback. See [`web/`](./web) and [ADR 0003](./docs/adr/0003-same-origin-spa-web-frontend.md).
 
 Configuration is read from the process environment. `.env.example` lists every variable, but the server does **not** load `.env` automatically — export the variables in your shell, pass them to Docker, or use your process manager's environment configuration.
 
@@ -75,6 +92,10 @@ Interactive API docs live at `http://localhost:3000/docs`.
 | `npm test` | Run the HTTP-seam test suite |
 | `npm run typecheck` | Type-check without emitting |
 | `npm run cli -- <command>` | Run the CLI (`migrate`, `grant-admin <email>`) |
+| `npm run dev:web` | Run the Vite dev server for `web/` |
+| `npm run build:web` | Type-check and build the SPA into `web/dist` |
+| `npm run test:web` | Run the web page tests (Vitest + Testing Library + MSW) |
+| `npm run typecheck:web` | Type-check the web package |
 
 ## Configuration
 
@@ -92,6 +113,10 @@ All configuration is via environment variables.
 | `VERIFY_TOKEN_TTL_SECONDS` | `86400` | Email verification token lifetime |
 | `RESET_TOKEN_TTL_SECONDS` | `3600` | Password reset token lifetime |
 | `DEFAULT_JOB_TTL_DAYS` | `30` | Default expiry set when a Job is published |
+| `APP_URL` | `http://localhost:3000` | Public origin for mail links and RSS feed links (trailing slash stripped) |
+| `WEB_DIST` | `web/dist` | Built SPA directory served by the API; if missing the server is API-only |
+| `FEATURED_JOB_TTL_DAYS` | `7` | Featured Job window in days (integer ≥ 1) |
+| `ANALYTICS_SECRET` | random per boot | Secret for HMAC visitor hashing in analytics; set it to keep hashes stable across restarts |
 | `MAIL_TRANSPORT` | `console` | `console`, `memory`, or `smtp` |
 | `MAIL_FROM` | `openremote@localhost` | Sender address |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` | — | SMTP settings when `MAIL_TRANSPORT=smtp` |
@@ -115,38 +140,47 @@ Base path `/v1`. All IDs are UUIDs; errors are RFC 9457 `application/problem+jso
 
 | Area | Endpoints |
 | --- | --- |
-| Auth | `POST /v1/auth/register`, `/login`, `/refresh`, `/logout`, `/verify-email`, `/password-reset/request`, `/password-reset/confirm` |
-| Me | `GET /v1/me`, `DELETE /v1/me` (password confirmation; anonymizes), `GET/POST /v1/me/api-tokens`, `DELETE /v1/me/api-tokens/{id}` |
+| Auth | `POST /v1/auth/register`, `/login`, `/refresh`, `/logout`, `/verify-email`, `/verify-email/resend`, `/password-reset/request`, `/password-reset/confirm` |
+| Me | `GET /v1/me`, `DELETE /v1/me` (password confirmation; anonymizes, removes Candidate profile and own Applications), `GET /v1/me/companies`, `GET/PUT /v1/me/candidate-profile`, `GET /v1/me/applications`, `GET/POST /v1/me/api-tokens`, `DELETE /v1/me/api-tokens/{id}` |
 | Saved jobs | `GET /v1/me/saved-jobs`, `PUT/DELETE /v1/me/saved-jobs/{jobId}` |
-| Companies | `POST /v1/companies`, `GET/PATCH/DELETE /v1/companies/{id}`, `GET /v1/companies/{id}/jobs`, `GET /v1/companies/{id}/manage/jobs` |
+| Directory | `GET /v1/companies` (public directory: `q`, `sort=jobs|name`, `limit`, `offset`), `POST /v1/companies`, `GET/PATCH/DELETE /v1/companies/{id}`, `GET /v1/companies/{id}/jobs`, `GET /v1/companies/{id}/manage/jobs`, `GET /v1/companies/{id}/analytics` |
 | Members | `GET/POST /v1/companies/{id}/members`, `DELETE /v1/companies/{id}/members/me`, `DELETE /v1/companies/{id}/members/{userId}`, `POST /v1/companies/{id}/transfer-ownership` |
-| Jobs | `GET /v1/jobs` (search/filter/sort/paginate), `GET /v1/jobs/{id}`, `POST /v1/companies/{id}/jobs`, `PATCH /v1/jobs/{id}`, `POST /v1/jobs/{id}/publish`, `POST /v1/jobs/{id}/close` |
+| Jobs | `GET /v1/jobs` (search/filter/sort/paginate), `GET /v1/jobs/feed` (RSS 2.0), `GET /v1/jobs/{id}`, `POST /v1/companies/{id}/jobs`, `PATCH /v1/jobs/{id}`, `POST /v1/jobs/{id}/publish`, `/close`, `/feature`, `/unfeature`, `POST /v1/jobs/{id}/view`, `/apply-click` |
+| Applications | `POST /v1/jobs/{id}/applications`, `GET /v1/jobs/{id}/applications`, `GET/PATCH /v1/applications/{id}`, `POST /v1/applications/{id}/withdraw` |
 | Reports | `POST /v1/jobs/{id}/reports` |
-| Admin | `GET /v1/admin/reports`, `PATCH /v1/admin/reports/{id}`, `POST /v1/admin/jobs/{id}/hide`, `/restore`, `POST /v1/admin/users/{id}/suspend`, `/unsuspend` |
+| Admin | `GET /v1/admin/reports`, `PATCH /v1/admin/reports/{id}`, `POST /v1/admin/jobs/{id}/hide`, `/restore`, `GET /v1/admin/users`, `POST /v1/admin/users/{id}/suspend`, `/unsuspend` |
 
 ### Jobs at a glance
 
-- Required to create: `title`, `description`, `remote_type` (`fully_remote` | `hybrid` — onsite is rejected), `employment_type` (`full_time` | `part_time` | `contract`), and at least one apply target (`apply_url` or `apply_email`).
+- Required to create: `title`, `description`, `remote_type` (`fully_remote` | `hybrid` — onsite is rejected), `employment_type` (`full_time` | `part_time` | `contract`), and at least one Apply target: `accepts_applications: true`, `apply_url`, or `apply_email`.
 - Optional: `location_restriction` (defaults to `worldwide`), `salary` (`min`/`max`, 3-letter `currency`, `period` `year`|`month`|`hour`), `seniority`, `tags` (normalized lowercase, deduplicated).
 - `status` on create: `draft` (default) or `published`. Publishing defaults `expires_at` to now + 30 days. Effective `status` is `draft | published | expired | closed | hidden`; expired and closed Jobs leave default discovery but remain readable by ID, hidden Jobs are not publicly readable.
-- Discovery: `q` (full-text over title/description/tags), `remote_type`, `employment_type`, `tags` (comma-separated or repeated, AND), `min_salary`, `location_restriction`, `sort=newest|relevance` (`relevance` requires `q`), `limit` (1–100, default 20), `offset`.
+- Discovery: `q` (full-text over title/description/tags), `remote_type`, `employment_type`, `tags` (comma-separated or repeated, AND), `min_salary`, `location_restriction`, `sort=newest|relevance` (`relevance` requires `q`), `limit` (1–100, default 20), `offset`. Under `sort=newest`, featured live Jobs come first.
+- Featured Jobs: a Company may feature one live Job at a time for `FEATURED_JOB_TTL_DAYS`; `featured` is true only while the Job is live and `featured_until` is in the future. `featured_until` is read-only on Job create/update.
+- Feed: `GET /v1/jobs/feed` accepts the discovery filters and sort, defaults `limit=50`, and returns RSS 2.0 (`application/rss+xml`, cached for 5 minutes) with `${APP_URL}` links.
+- Applications: a Candidate profile (`display_name` required; optional `headline`, `summary`, `skills`, links) is snapshotted into each Application. Statuses are `submitted`, `withdrawn` (applicant), `rejected`, and `hired` (Company members); terminal states are final. One Application per User per Job. Jobs that do not accept applications keep using their external Apply target.
+- Analytics: `POST /v1/jobs/{id}/view` and `/apply-click` record cookie-free, deduplicated daily events for live Jobs; `GET /v1/companies/{id}/analytics?days=7|30|90` aggregates views, apply clicks, Applications, and current Saved counts per Company member, excluding hidden Jobs.
 
 ## Testing
 
 ```bash
-npm test
+npm test          # backend HTTP-seam tests
+npm run test:web  # web page tests (Vitest + Testing Library + MSW)
 ```
 
-Tests drive the real HTTP API over a PostgreSQL wire-protocol connection and validate every JSON response against `openapi.yaml`. By default they launch an embedded PGlite (PostgreSQL compiled to WebAssembly) exposed through `@electric-sql/pglite-socket`, so no Docker or native PostgreSQL install is required. To use an existing PostgreSQL instead, set `TEST_DATABASE_URL` to a disposable database. Test files run sequentially and truncate all tables before each test.
+Backend tests drive the real HTTP API over a PostgreSQL wire-protocol connection and validate every JSON response against `openapi.yaml`. By default they launch an embedded PGlite (PostgreSQL compiled to WebAssembly) exposed through `@electric-sql/pglite-socket`, so no Docker or native PostgreSQL install is required. To use an existing PostgreSQL instead, set `TEST_DATABASE_URL` to a disposable database. Test files run sequentially and truncate all tables before each test.
+
+Web tests render the real route table in jsdom and intercept every request with MSW; they cover public discovery and Job detail (including beacons and reporting), the company directory, auth and account flows, Candidate profiles and Applications, the company console (Jobs, members, applicants, analytics), and Admin moderation and user management.
 
 ## Project layout
 
 ```
 openapi.yaml            API contract (served at /v1/openapi.json)
 migrations/             SQL migrations
-src/                    Express server, routes, auth, jobs, validation, rate limiting
+src/                    Express server, routes, auth, jobs, applications, analytics, validation, rate limiting, SPA serving
 scripts/dev-db.ts       Local PGlite database (Postgres wire protocol) for development
 test/                   HTTP-seam tests + harness
-docs/                   Spec and ADRs
+web/                    React + TypeScript + Vite SPA (own package.json and lockfile)
+docs/                   Specs and ADRs
 .scratch/               Ticket breakdown for v1
 ```

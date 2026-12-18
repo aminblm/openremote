@@ -77,6 +77,67 @@ export function adminRouter(ctx: AppContext): Router {
     res.status(200).json(serializeJob(row, now));
   });
 
+  router.get('/users', async (req, res) => {
+    const errors: Array<{ path: string; message: string }> = [];
+    const emailRaw = typeof req.query.email === 'string' ? req.query.email.trim() : undefined;
+    const email = emailRaw && emailRaw.length > 0 ? emailRaw : undefined;
+    const suspendedRaw = typeof req.query.suspended === 'string' ? req.query.suspended : undefined;
+    let suspended: boolean | undefined;
+    if (suspendedRaw !== undefined) {
+      if (suspendedRaw === 'true') suspended = true;
+      else if (suspendedRaw === 'false') suspended = false;
+      else errors.push({ path: 'suspended', message: 'must be one of: true, false' });
+    }
+    let limit = 20;
+    const limitRaw = typeof req.query.limit === 'string' ? req.query.limit : undefined;
+    if (limitRaw !== undefined) {
+      if (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1 || Number(limitRaw) > 100) {
+        errors.push({ path: 'limit', message: 'must be an integer between 1 and 100' });
+      } else {
+        limit = Number(limitRaw);
+      }
+    }
+    let offset = 0;
+    const offsetRaw = typeof req.query.offset === 'string' ? req.query.offset : undefined;
+    if (offsetRaw !== undefined) {
+      if (!/^\d+$/.test(offsetRaw) || Number(offsetRaw) > 1_000_000) {
+        errors.push({ path: 'offset', message: 'must be a non-negative integer' });
+      } else {
+        offset = Number(offsetRaw);
+      }
+    }
+    if (errors.length > 0) throw unprocessable(errors);
+
+    const conditions = ['u.deleted_at IS NULL'];
+    const params: unknown[] = [];
+    const add = (value: unknown): string => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+    if (email) {
+      const escaped = email.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+      conditions.push(`u.email ILIKE ${add(`%${escaped}%`)} ESCAPE '\\'`);
+    }
+    if (suspended === true) conditions.push('u.suspended_at IS NOT NULL');
+    if (suspended === false) conditions.push('u.suspended_at IS NULL');
+    const where = conditions.join(' AND ');
+
+    const countResult = await pool.query(`SELECT COUNT(*)::int AS total FROM users u WHERE ${where}`, params);
+    const total = countResult.rows[0].total as number;
+    const limitParam = add(limit);
+    const offsetParam = add(offset);
+    const result = await pool.query(
+      `SELECT u.* FROM users u WHERE ${where}
+       ORDER BY u.created_at DESC, u.id DESC
+       LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      params,
+    );
+    res.status(200).json({
+      data: result.rows.map(serializeAdminUser),
+      pagination: { total, limit, offset },
+    });
+  });
+
   router.post('/users/:userId/suspend', async (req, res) => {
     const userId = parseUuidParam(req.params.userId);
     if (userId === req.authUser!.id) {

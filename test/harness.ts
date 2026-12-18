@@ -153,7 +153,8 @@ async function validateResponse(method: string, rawPath: string, status: number,
   }
 }
 
-const ALL_TABLES = 'users, sessions, api_tokens, email_tokens, companies, company_members, jobs, reports, saved_jobs';
+const ALL_TABLES =
+  'users, sessions, api_tokens, email_tokens, companies, company_members, jobs, reports, saved_jobs, candidate_profiles, applications, job_events';
 
 export async function resetDatabase(pool: Pool): Promise<void> {
   await pool.query(`TRUNCATE TABLE ${ALL_TABLES} RESTART IDENTITY CASCADE`);
@@ -252,6 +253,22 @@ export async function registerUser(
 ): Promise<TestUser> {
   const res = await server.request('POST', '/v1/auth/register', { body: { email, password } });
   if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
+  return {
+    id: res.body.user.id,
+    email,
+    token: res.body.tokens.access_token,
+    refresh_token: res.body.tokens.refresh_token,
+    password,
+  };
+}
+
+export async function loginUser(
+  server: TestServer,
+  email: string,
+  password = 'password123',
+): Promise<TestUser> {
+  const res = await server.request('POST', '/v1/auth/login', { body: { email, password } });
+  if (res.status !== 200) throw new Error(`login failed: ${res.status} ${JSON.stringify(res.body)}`);
   return {
     id: res.body.user.id,
     email,

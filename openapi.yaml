@@ -45,6 +45,34 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/jobs/feed:
+    get:
+      summary: RSS 2.0 feed of published Jobs (same filters as discovery)
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: remote_type, in: query, schema: { type: string, enum: [fully_remote, hybrid] } }
+        - { name: employment_type, in: query, schema: { type: string, enum: [full_time, part_time, contract] } }
+        - { name: tags, in: query, schema: { type: string }, description: Comma-separated or repeated; AND semantics }
+        - { name: min_salary, in: query, schema: { type: number, minimum: 0 } }
+        - { name: location_restriction, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, relevance] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: RSS 2.0 document
+          headers:
+            Cache-Control:
+              schema: { type: string }
+          content:
+            application/rss+xml:
+              schema: { type: string }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
   /v1/jobs/{jobId}:
     parameters:
       - $ref: '#/components/parameters/JobId'
@@ -125,6 +153,179 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/jobs/{jobId}/feature:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: Feature a live Job for a fixed window (company members only)
+      responses:
+        '200':
+          description: The featured Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/jobs/{jobId}/unfeature:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: End a Job's featured window early (company members only, idempotent)
+      responses:
+        '200':
+          description: The unfeatured Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/jobs/{jobId}/view:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: Record a first-party Job view (deduplicated per visitor per UTC day)
+      responses:
+        '204':
+          description: Accepted/ignored
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/jobs/{jobId}/apply-click:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: Record a first-party external apply click (deduplicated per visitor per UTC day)
+      responses:
+        '204':
+          description: Accepted/ignored
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/jobs/{jobId}/applications:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      summary: Apply to a live Job on-platform (Candidate profile required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationInput' }
+      responses:
+        '201':
+          description: The created Application
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+    get:
+      summary: List Applications for a Job (company members only)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [submitted, withdrawn, rejected, hired, all], default: all } }
+      responses:
+        '200':
+          description: Applications
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationList' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/applications/{applicationId}/withdraw:
+    parameters:
+      - { name: applicationId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Withdraw a submitted Application (applicant only, final)
+      responses:
+        '200':
+          description: The withdrawn Application
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/applications/{applicationId}:
+    parameters:
+      - { name: applicationId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Get an Application (applicant or company members)
+      responses:
+        '200':
+          description: The Application
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      summary: Reject or hire a submitted Application (company members only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationUpdateInput' }
+      responses:
+        '200':
+          description: The updated Application
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/Problem'
   /v1/jobs/{jobId}/reports:
@@ -229,6 +430,21 @@ paths:
           description: Signed out
         '401':
           $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/verify-email/resend:
+    post:
+      summary: Send a fresh verification link to the signed-in unverified User
+      responses:
+        '202':
+          description: Accepted (always; verified Users get nothing sent)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AcceptedResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/Problem'
   /v1/auth/verify-email:
@@ -370,6 +586,66 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/me/companies:
+    get:
+      summary: List Companies the current User belongs to, with role
+      responses:
+        '200':
+          description: My Companies
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyCompanyList' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/me/candidate-profile:
+    get:
+      summary: Get the current User's Candidate profile
+      responses:
+        '200':
+          description: The Candidate profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CandidateProfile' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      summary: Create or replace the current User's Candidate profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CandidateProfileInput' }
+      responses:
+        '200':
+          description: The saved Candidate profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CandidateProfile' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/me/applications:
+    get:
+      summary: List the current User's Applications, newest first
+      responses:
+        '200':
+          description: My Applications
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationList' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Problem'
   /v1/me/saved-jobs:
     get:
       summary: List Saved jobs
@@ -407,6 +683,25 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
   /v1/companies:
+    get:
+      summary: Public directory of Companies with at least one live Job
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [jobs, name], default: jobs } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: Directory entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyDirectoryList' }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Problem'
     post:
       summary: Create a Company (creator becomes owner)
       requestBody:
@@ -509,6 +804,29 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Job' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/companies/{companyId}/analytics:
+    parameters:
+      - $ref: '#/components/parameters/CompanyId'
+    get:
+      summary: First-party employer analytics (company members only)
+      parameters:
+        - { name: days, in: query, schema: { type: integer, enum: [7, 30, 90], default: 30 } }
+      responses:
+        '200':
+          description: Aggregated analytics
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Analytics' }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -727,6 +1045,28 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/admin/users:
+    get:
+      summary: Search Users (admin only)
+      parameters:
+        - { name: email, in: query, schema: { type: string }, description: Case-insensitive substring }
+        - { name: suspended, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: Users
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserList' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
   /v1/admin/users/{userId}/suspend:
     parameters:
       - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -932,6 +1272,9 @@ components:
         - seniority
         - tags
         - status
+        - accepts_applications
+        - featured
+        - featured_until
         - expires_at
         - published_at
         - created_at
@@ -946,6 +1289,7 @@ components:
         employment_type: { type: string, enum: [full_time, part_time, contract] }
         apply_url: { type: ['string', 'null'] }
         apply_email: { type: ['string', 'null'] }
+        accepts_applications: { type: boolean }
         location_restriction: { type: string }
         salary:
           anyOf:
@@ -956,6 +1300,8 @@ components:
           type: array
           items: { type: string }
         status: { type: string, enum: [draft, published, expired, closed, hidden] }
+        featured: { type: boolean }
+        featured_until: { type: ['string', 'null'], format: date-time }
         expires_at: { type: ['string', 'null'], format: date-time }
         published_at: { type: ['string', 'null'], format: date-time }
         created_at: { type: string, format: date-time }
@@ -1144,6 +1490,7 @@ components:
         employment_type: { type: string, enum: [full_time, part_time, contract] }
         apply_url: { type: string }
         apply_email: { type: string }
+        accepts_applications: { type: boolean }
         location_restriction: { type: string }
         salary: { $ref: '#/components/schemas/SalaryInput' }
         seniority: { type: string }
@@ -1161,6 +1508,7 @@ components:
         employment_type: { type: string, enum: [full_time, part_time, contract] }
         apply_url: { type: ['string', 'null'] }
         apply_email: { type: ['string', 'null'] }
+        accepts_applications: { type: boolean }
         location_restriction: { type: string }
         salary:
           anyOf:
@@ -1182,3 +1530,193 @@ components:
       required: [status]
       properties:
         status: { type: string, enum: [resolved, dismissed] }
+    Pagination:
+      type: object
+      required: [total, limit, offset]
+      properties:
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+    MyCompany:
+      type: object
+      required: [id, name, website, logo_url, role, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        website: { type: ['string', 'null'] }
+        logo_url: { type: ['string', 'null'] }
+        role: { type: string, enum: [owner, member] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    MyCompanyList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/MyCompany' }
+    AdminUserList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminUser' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+    CompanyDirectoryEntry:
+      type: object
+      required: [id, name, website, logo_url, created_at, updated_at, live_job_count]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        website: { type: ['string', 'null'] }
+        logo_url: { type: ['string', 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        live_job_count: { type: integer }
+    CompanyDirectoryList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/CompanyDirectoryEntry' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+    CandidateProfile:
+      type: object
+      required:
+        - display_name
+        - headline
+        - summary
+        - skills
+        - website_url
+        - linkedin_url
+        - github_url
+        - created_at
+        - updated_at
+      properties:
+        display_name: { type: string }
+        headline: { type: ['string', 'null'] }
+        summary: { type: ['string', 'null'] }
+        skills:
+          type: array
+          items: { type: string }
+        website_url: { type: ['string', 'null'] }
+        linkedin_url: { type: ['string', 'null'] }
+        github_url: { type: ['string', 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CandidateProfileInput:
+      type: object
+      required: [display_name]
+      properties:
+        display_name: { type: string }
+        headline: { type: ['string', 'null'] }
+        summary: { type: ['string', 'null'] }
+        skills:
+          type: ['array', 'null']
+          items: { type: string }
+        website_url: { type: ['string', 'null'] }
+        linkedin_url: { type: ['string', 'null'] }
+        github_url: { type: ['string', 'null'] }
+    ApplicationJob:
+      type: object
+      required: [id, title, company_id, company_name, status]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        company_id: { type: string, format: uuid }
+        company_name: { type: string }
+        status: { type: string, enum: [draft, published, expired, closed, hidden] }
+    ApplicationProfile:
+      type: object
+      required: [display_name, headline, summary, skills, website_url, linkedin_url, github_url]
+      properties:
+        display_name: { type: string }
+        headline: { type: ['string', 'null'] }
+        summary: { type: ['string', 'null'] }
+        skills:
+          type: array
+          items: { type: string }
+        website_url: { type: ['string', 'null'] }
+        linkedin_url: { type: ['string', 'null'] }
+        github_url: { type: ['string', 'null'] }
+    Application:
+      type: object
+      required:
+        - id
+        - job_id
+        - job
+        - applicant_user_id
+        - applicant_email
+        - profile
+        - cover_letter
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        job: { $ref: '#/components/schemas/ApplicationJob' }
+        applicant_user_id: { type: string, format: uuid }
+        applicant_email: { type: string }
+        profile: { $ref: '#/components/schemas/ApplicationProfile' }
+        cover_letter: { type: ['string', 'null'] }
+        status: { type: string, enum: [submitted, withdrawn, rejected, hired] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ApplicationList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Application' }
+    ApplicationInput:
+      type: object
+      properties:
+        cover_letter: { type: ['string', 'null'] }
+    ApplicationUpdateInput:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [rejected, hired] }
+    AnalyticsTotals:
+      type: object
+      required: [views, apply_clicks, applications, saves]
+      properties:
+        views: { type: integer }
+        apply_clicks: { type: integer }
+        applications: { type: integer }
+        saves: { type: integer }
+    AnalyticsSeriesPoint:
+      type: object
+      required: [date, views, apply_clicks, applications]
+      properties:
+        date: { type: string, format: date }
+        views: { type: integer }
+        apply_clicks: { type: integer }
+        applications: { type: integer }
+    AnalyticsJob:
+      type: object
+      required: [job_id, title, status, views, apply_clicks, applications, saves]
+      properties:
+        job_id: { type: string, format: uuid }
+        title: { type: string }
+        status: { type: string, enum: [draft, published, expired, closed, hidden] }
+        views: { type: integer }
+        apply_clicks: { type: integer }
+        applications: { type: integer }
+        saves: { type: integer }
+    Analytics:
+      type: object
+      required: [days, totals, series, jobs]
+      properties:
+        days: { type: integer, enum: [7, 30, 90] }
+        totals: { $ref: '#/components/schemas/AnalyticsTotals' }
+        series:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsSeriesPoint' }
+        jobs:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsJob' }

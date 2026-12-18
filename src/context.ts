@@ -11,4 +11,6 @@ export interface AppContext {
   now: Clock;
   limiters: Limiters;
   openapi: Record<string, unknown>;
+  analyticsSecret: string;
+  analyticsLastPurgeAt?: number;
 }

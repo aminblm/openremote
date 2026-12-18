@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import { parse as parseYaml } from 'yaml';
 import { type Clock, systemClock } from './clock.js';
@@ -14,6 +16,7 @@ import {
 } from './middleware.js';
 import { createLimiters } from './ratelimit.js';
 import { adminRouter } from './routes/admin.js';
+import { applicationsRouter } from './routes/applications.js';
 import { authRouter } from './routes/auth.js';
 import { companiesRouter } from './routes/companies.js';
 import { jobsRouter } from './routes/jobs.js';
@@ -65,6 +68,7 @@ export function createApp(deps: AppDeps): express.Express {
     now,
     limiters: createLimiters(config, now),
     openapi,
+    analyticsSecret: config.analyticsSecret ?? randomBytes(32).toString('hex'),
   };
 
   const app = express();
@@ -104,7 +108,32 @@ export function createApp(deps: AppDeps): express.Express {
   app.use('/v1/companies', companiesRouter(ctx));
   app.use('/v1/jobs', jobsRouter(ctx));
   app.use('/v1/me', meRouter(ctx));
+  app.use('/v1/applications', applicationsRouter(ctx));
   app.use('/v1/admin', adminRouter(ctx));
+
+  const webRoot = path.resolve(config.webDist);
+  const indexFile = path.join(webRoot, 'index.html');
+  if (existsSync(indexFile)) {
+    app.use(express.static(webRoot, { index: false, fallthrough: true }));
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      const pathname = req.path;
+      if (
+        pathname === '/v1' ||
+        pathname.startsWith('/v1/') ||
+        pathname === '/docs' ||
+        pathname.startsWith('/docs/') ||
+        pathname === '/healthz' ||
+        path.extname(pathname) !== ''
+      ) {
+        return next();
+      }
+      if (pathname === '/verify-email' || pathname === '/reset-password') {
+        res.setHeader('Referrer-Policy', 'no-referrer');
+      }
+      res.sendFile(indexFile);
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler(ctx));

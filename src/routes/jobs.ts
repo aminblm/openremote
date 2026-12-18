@@ -1,20 +1,32 @@
-import { Router } from 'express';
+import { createHmac } from 'node:crypto';
+import { Router, type Request, type Response } from 'express';
 import type { AppContext } from '../context.js';
+import { withTransaction } from '../db.js';
+import { buildDiscoverySql, parseDiscoveryQuery } from '../discovery.js';
 import { conflict, forbidden, notFound, unprocessable } from '../errors.js';
+import { renderJobsFeed } from '../feed.js';
 import {
+  APPLICATION_SELECT,
   JOB_SELECT,
   REPORT_SELECT,
-  SUSPENDED_COMPANY_FILTER,
+  getApplicationOr404,
   getCompanyJobOr404,
   getMembership,
 } from '../helpers.js';
-import { EMPLOYMENT_TYPES, REMOTE_TYPES, parseJobUpdate, type JobRowLike } from '../jobs.js';
+import { parseJobUpdate, type JobRowLike } from '../jobs.js';
 import { publicRateLimit, requireAuth } from '../middleware.js';
-import { effectiveStatus, serializeJob, serializeReport } from '../serializers.js';
+import {
+  effectiveStatus,
+  isFeaturedWindowOpen,
+  isLiveJob,
+  serializeApplication,
+  serializeJob,
+  serializeReport,
+} from '../serializers.js';
 import { Fields, parseUuidParam, requireObjectBody } from '../validation.js';
-import type { FieldError } from '../errors.js';
 
 export const REPORT_REASONS = ['spam', 'fraud', 'offensive', 'misleading', 'other'] as const;
+const APPLICATION_STATUSES = ['submitted', 'withdrawn', 'rejected', 'hired'] as const;
 
 function singleString(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
@@ -22,10 +34,8 @@ function singleString(value: unknown): string | undefined {
   return undefined;
 }
 
-function allStrings(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === 'string');
-  return [];
+function requestIp(req: Request): string {
+  return req.ip ?? req.socket.remoteAddress ?? 'unknown';
 }
 
 async function requireJobMember(
@@ -45,117 +55,98 @@ export function jobsRouter(ctx: AppContext): Router {
   const { pool, config } = ctx;
 
   router.get('/', publicRateLimit(ctx), async (req, res) => {
-    const errors: FieldError[] = [];
     const now = ctx.now();
+    const params = parseDiscoveryQuery(req.query, { defaultLimit: 20 });
+    const sql = buildDiscoverySql(params, now);
 
-    const q = singleString(req.query.q)?.trim();
-    const qFilter = q && q.length > 0 ? q : undefined;
-
-    const remoteType = singleString(req.query.remote_type);
-    if (remoteType !== undefined && !REMOTE_TYPES.includes(remoteType as (typeof REMOTE_TYPES)[number])) {
-      errors.push({ path: 'remote_type', message: `must be one of: ${REMOTE_TYPES.join(', ')}` });
-    }
-    const employmentType = singleString(req.query.employment_type);
-    if (
-      employmentType !== undefined &&
-      !EMPLOYMENT_TYPES.includes(employmentType as (typeof EMPLOYMENT_TYPES)[number])
-    ) {
-      errors.push({ path: 'employment_type', message: `must be one of: ${EMPLOYMENT_TYPES.join(', ')}` });
-    }
-
-    let limit = 20;
-    const limitRaw = singleString(req.query.limit);
-    if (limitRaw !== undefined) {
-      if (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1 || Number(limitRaw) > 100) {
-        errors.push({ path: 'limit', message: 'must be an integer between 1 and 100' });
-      } else {
-        limit = Number(limitRaw);
-      }
-    }
-    let offset = 0;
-    const offsetRaw = singleString(req.query.offset);
-    if (offsetRaw !== undefined) {
-      if (!/^\d+$/.test(offsetRaw) || Number(offsetRaw) > 1_000_000) {
-        errors.push({ path: 'offset', message: 'must be a non-negative integer' });
-      } else {
-        offset = Number(offsetRaw);
-      }
-    }
-
-    const sortRaw = singleString(req.query.sort);
-    let sort: 'newest' | 'relevance' = 'newest';
-    if (sortRaw !== undefined) {
-      if (sortRaw !== 'newest' && sortRaw !== 'relevance') {
-        errors.push({ path: 'sort', message: 'must be one of: newest, relevance' });
-      } else {
-        sort = sortRaw;
-      }
-    }
-    if (sort === 'relevance' && !qFilter) {
-      errors.push({ path: 'sort', message: 'relevance requires a q search term' });
-    }
-
-    let minSalary: number | undefined;
-    const minSalaryRaw = singleString(req.query.min_salary);
-    if (minSalaryRaw !== undefined) {
-      const parsed = Number(minSalaryRaw);
-      if (minSalaryRaw.trim() === '' || !Number.isFinite(parsed) || parsed < 0) {
-        errors.push({ path: 'min_salary', message: 'must be a non-negative number' });
-      } else {
-        minSalary = parsed;
-      }
-    }
-
-    const locationRestriction = singleString(req.query.location_restriction)?.trim() || undefined;
-    const rawTags = allStrings(req.query.tags)
-      .flatMap((value) => value.split(','))
-      .map((value) => value.trim().toLowerCase())
-      .filter((value) => value.length > 0);
-    const tags = [...new Set(rawTags)];
-
-    if (errors.length > 0) throw unprocessable(errors);
-
-    const conditions: string[] = [
-      'j.hidden_at IS NULL',
-      `j.status = 'published'`,
-      'j.expires_at > $1',
-      SUSPENDED_COMPANY_FILTER,
-    ];
-    const params: unknown[] = [now];
-    const add = (value: unknown): string => {
-      params.push(value);
-      return `$${params.length}`;
-    };
-
-    if (qFilter) {
-      conditions.push(`j.search_vector @@ websearch_to_tsquery('english', ${add(qFilter)})`);
-    }
-    if (remoteType) conditions.push(`j.remote_type = ${add(remoteType)}`);
-    if (employmentType) conditions.push(`j.employment_type = ${add(employmentType)}`);
-    if (tags.length > 0) conditions.push(`j.tags @> ${add(tags)}::text[]`);
-    if (minSalary !== undefined) conditions.push(`COALESCE(j.salary_max, j.salary_min) >= ${add(minSalary)}`);
-    if (locationRestriction) conditions.push(`lower(j.location_restriction) = lower(${add(locationRestriction)})`);
-
-    const where = conditions.join(' AND ');
-    let orderBy = 'j.published_at DESC NULLS LAST, j.created_at DESC, j.id DESC';
-    if (sort === 'relevance' && qFilter) {
-      orderBy = `ts_rank(j.search_vector, websearch_to_tsquery('english', $2)) DESC, j.published_at DESC NULLS LAST, j.id DESC`;
-    }
-
-    const countResult = await pool.query(`SELECT COUNT(*)::int AS total FROM jobs j WHERE ${where}`, params);
+    const countResult = await pool.query(`SELECT COUNT(*)::int AS total FROM jobs j WHERE ${sql.where}`, sql.params);
     const total = countResult.rows[0].total as number;
 
-    const limitParam = add(limit);
-    const offsetParam = add(offset);
+    const limitParam = sql.add(params.limit);
+    const offsetParam = sql.add(params.offset);
     const rows = await pool.query(
-      `${JOB_SELECT} WHERE ${where} ORDER BY ${orderBy} LIMIT ${limitParam} OFFSET ${offsetParam}`,
-      params,
+      `${JOB_SELECT} WHERE ${sql.where} ORDER BY ${sql.orderBy} LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      sql.params,
     );
 
     res.status(200).json({
       data: rows.rows.map((row) => serializeJob(row, now)),
-      pagination: { total, limit, offset },
+      pagination: { total, limit: params.limit, offset: params.offset },
     });
+  });
+
+  router.get('/feed', publicRateLimit(ctx), async (req, res) => {
+    const now = ctx.now();
+    const params = parseDiscoveryQuery(req.query, { defaultLimit: 50 });
+    const sql = buildDiscoverySql(params, now);
+    const limitParam = sql.add(params.limit);
+    const offsetParam = sql.add(params.offset);
+    const rows = await pool.query(
+      `${JOB_SELECT} WHERE ${sql.where} ORDER BY ${sql.orderBy} LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      sql.params,
+    );
+    const jobs = rows.rows.map((row) => serializeJob(row, now));
+    res
+      .status(200)
+      .set('Content-Type', 'application/rss+xml; charset=utf-8')
+      .set('Cache-Control', 'public, max-age=300')
+      .send(renderJobsFeed(jobs, params, config.appUrl));
+  });
+
+  async function recordJobEvent(
+    req: Request,
+    res: Response,
+    kind: 'view' | 'apply_click',
+  ): Promise<void> {
+    const jobId = parseUuidParam(req.params.jobId);
+    const now = ctx.now();
+    const jobRes = await pool.query(`${JOB_SELECT} WHERE j.id = $1`, [jobId]);
+    if (jobRes.rowCount === 0) {
+      res.status(204).send();
+      return;
+    }
+    const job = jobRes.rows[0];
+    if (!isLiveJob(job, now)) {
+      res.status(204).send();
+      return;
+    }
+    if (req.authUser) {
+      const role = await getMembership(pool, job.company_id, req.authUser.id);
+      if (role) {
+        res.status(204).send();
+        return;
+      }
+    }
+    const day = now.toISOString().slice(0, 10);
+    const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '';
+    const visitorHash = createHmac('sha256', ctx.analyticsSecret)
+      .update(`${day}|${requestIp(req)}|${userAgent}`)
+      .digest('hex');
+    await pool.query(
+      `INSERT INTO job_events (job_id, day, kind, visitor_hash, created_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (job_id, day, kind, visitor_hash) DO NOTHING`,
+      [jobId, day, kind, visitorHash, now],
+    );
+    const lastPurge = ctx.analyticsLastPurgeAt;
+    if (lastPurge === undefined || now.getTime() - lastPurge >= 3_600_000) {
+      ctx.analyticsLastPurgeAt = now.getTime();
+      const cutoff = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 90),
+      )
+        .toISOString()
+        .slice(0, 10);
+      await pool.query('DELETE FROM job_events WHERE day < $1', [cutoff]);
+    }
+    res.status(204).send();
+  }
+
+  router.post('/:jobId/view', publicRateLimit(ctx), async (req, res) => {
+    await recordJobEvent(req, res, 'view');
+  });
+
+  router.post('/:jobId/apply-click', publicRateLimit(ctx), async (req, res) => {
+    await recordJobEvent(req, res, 'apply_click');
   });
 
   router.get('/:jobId', publicRateLimit(ctx), async (req, res) => {
@@ -183,10 +174,10 @@ export function jobsRouter(ctx: AppContext): Router {
     await pool.query(
       `UPDATE jobs SET
          title = $1, description = $2, remote_type = $3, employment_type = $4,
-         apply_url = $5, apply_email = $6, location_restriction = $7,
-         salary_min = $8, salary_max = $9, salary_currency = $10, salary_period = $11,
-         seniority = $12, tags = $13, expires_at = $14, updated_at = $15
-       WHERE id = $16`,
+         apply_url = $5, apply_email = $6, accepts_applications = $7, location_restriction = $8,
+         salary_min = $9, salary_max = $10, salary_currency = $11, salary_period = $12,
+         seniority = $13, tags = $14, expires_at = $15, updated_at = $16
+       WHERE id = $17`,
       [
         v.title,
         v.description,
@@ -194,6 +185,7 @@ export function jobsRouter(ctx: AppContext): Router {
         v.employment_type,
         v.apply_url,
         v.apply_email,
+        v.accepts_applications,
         v.location_restriction,
         v.salary?.min ?? null,
         v.salary?.max ?? null,
@@ -248,6 +240,40 @@ export function jobsRouter(ctx: AppContext): Router {
     res.status(200).json(serializeJob(updated, now));
   });
 
+  router.post('/:jobId/feature', requireAuth, async (req, res) => {
+    const jobId = parseUuidParam(req.params.jobId);
+    const row = await requireJobMember(ctx, jobId, req.authUser!.id);
+    const now = ctx.now();
+    if (!isLiveJob(row, now)) throw conflict('Only live jobs can be featured');
+    if (isFeaturedWindowOpen(row, now)) throw conflict('Job is already featured');
+
+    await withTransaction(pool, async (client) => {
+      await client.query('SELECT id FROM companies WHERE id = $1 FOR UPDATE', [row.company_id]);
+      const active = await client.query(
+        'SELECT id FROM jobs WHERE company_id = $1 AND featured_until > $2 LIMIT 1',
+        [row.company_id, now],
+      );
+      if ((active.rowCount ?? 0) > 0) throw conflict('Your company already has a featured job');
+      const until = new Date(now.getTime() + config.featuredJobTtlDays * 86_400_000);
+      await client.query('UPDATE jobs SET featured_until = $1, updated_at = $2 WHERE id = $3', [
+        until,
+        now,
+        jobId,
+      ]);
+    });
+    const updated = await getCompanyJobOr404(pool, jobId);
+    res.status(200).json(serializeJob(updated, now));
+  });
+
+  router.post('/:jobId/unfeature', requireAuth, async (req, res) => {
+    const jobId = parseUuidParam(req.params.jobId);
+    await requireJobMember(ctx, jobId, req.authUser!.id);
+    const now = ctx.now();
+    await pool.query('UPDATE jobs SET featured_until = NULL, updated_at = $1 WHERE id = $2', [now, jobId]);
+    const updated = await getCompanyJobOr404(pool, jobId);
+    res.status(200).json(serializeJob(updated, now));
+  });
+
   router.post('/:jobId/reports', requireAuth, async (req, res) => {
     const jobId = parseUuidParam(req.params.jobId);
     const job = await getCompanyJobOr404(pool, jobId);
@@ -275,6 +301,109 @@ export function jobsRouter(ctx: AppContext): Router {
     }
     const report = await pool.query(`${REPORT_SELECT} WHERE r.id = $1`, [insertedId]);
     res.status(201).json(serializeReport(report.rows[0]));
+  });
+
+  router.post('/:jobId/applications', requireAuth, async (req, res) => {
+    const jobId = parseUuidParam(req.params.jobId);
+    const job = await getCompanyJobOr404(pool, jobId);
+    if (job.hidden_at !== null || job.status === 'draft' || job.company_suspended) {
+      throw notFound('Job not found');
+    }
+    const role = await getMembership(pool, job.company_id, req.authUser!.id);
+    if (role) throw conflict('You cannot apply to a job of a company you belong to');
+    if (!job.accepts_applications) throw conflict('This job is not accepting applications');
+
+    const now = ctx.now();
+    const effective = effectiveStatus(job, now);
+    if (effective === 'closed') throw conflict('This job is closed');
+    if (effective !== 'published') throw conflict('This job is no longer accepting applications');
+
+    const f = new Fields(requireObjectBody(req.body));
+    let coverLetter: string | null = null;
+    const rawCover = f.raw('cover_letter');
+    if (rawCover !== undefined && rawCover !== null) {
+      if (typeof rawCover !== 'string') {
+        f.fail('cover_letter', 'must be a string');
+      } else {
+        const trimmed = rawCover.trim();
+        if (trimmed.length > 5000) f.fail('cover_letter', 'must be at most 5000 characters');
+        else if (trimmed.length > 0) coverLetter = trimmed;
+      }
+    }
+    f.throwIfErrors();
+
+    const existing = await pool.query(
+      'SELECT id FROM applications WHERE job_id = $1 AND applicant_id = $2',
+      [jobId, req.authUser!.id],
+    );
+    if ((existing.rowCount ?? 0) > 0) throw conflict('You have already applied for this job');
+
+    const profileRes = await pool.query('SELECT * FROM candidate_profiles WHERE user_id = $1', [
+      req.authUser!.id,
+    ]);
+    if (profileRes.rowCount === 0) {
+      throw unprocessable([{ path: 'profile', message: 'Complete your candidate profile before applying' }]);
+    }
+    const profileRow = profileRes.rows[0];
+    const snapshot = {
+      display_name: profileRow.display_name as string,
+      headline: (profileRow.headline as string | null) ?? null,
+      summary: (profileRow.summary as string | null) ?? null,
+      skills: (profileRow.skills as string[] | null) ?? [],
+      website_url: (profileRow.website_url as string | null) ?? null,
+      linkedin_url: (profileRow.linkedin_url as string | null) ?? null,
+      github_url: (profileRow.github_url as string | null) ?? null,
+    };
+
+    let applicationId: string;
+    try {
+      const inserted = await pool.query(
+        `INSERT INTO applications (job_id, applicant_id, applicant_email, cover_letter, profile_snapshot, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, 'submitted', $6, $6) RETURNING id`,
+        [
+          jobId,
+          req.authUser!.id,
+          req.authUser!.email,
+          coverLetter,
+          JSON.stringify(snapshot),
+          now,
+        ],
+      );
+      applicationId = inserted.rows[0].id;
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') {
+        throw conflict('You have already applied for this job');
+      }
+      throw error;
+    }
+    const application = await getApplicationOr404(pool, applicationId);
+    res.status(201).json(serializeApplication(application, now));
+  });
+
+  router.get('/:jobId/applications', requireAuth, async (req, res) => {
+    const jobId = parseUuidParam(req.params.jobId);
+    const job = await getCompanyJobOr404(pool, jobId);
+    if (job.hidden_at !== null) throw notFound('Job not found');
+    const role = await getMembership(pool, job.company_id, req.authUser!.id);
+    if (!role) throw forbidden('You are not a member of the company that owns this job');
+
+    const statusRaw = singleString(req.query.status) ?? 'all';
+    if (statusRaw !== 'all' && !APPLICATION_STATUSES.includes(statusRaw as (typeof APPLICATION_STATUSES)[number])) {
+      throw unprocessable([
+        { path: 'status', message: 'must be one of: submitted, withdrawn, rejected, hired, all' },
+      ]);
+    }
+    const now = ctx.now();
+    const result =
+      statusRaw === 'all'
+        ? await pool.query(`${APPLICATION_SELECT} WHERE a.job_id = $1 ORDER BY a.created_at DESC, a.id DESC`, [
+            jobId,
+          ])
+        : await pool.query(
+            `${APPLICATION_SELECT} WHERE a.job_id = $1 AND a.status = $2 ORDER BY a.created_at DESC, a.id DESC`,
+            [jobId, statusRaw],
+          );
+    res.status(200).json({ data: result.rows.map((row) => serializeApplication(row, now)) });
   });
 
   return router;

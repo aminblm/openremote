@@ -23,11 +23,14 @@ export interface JobValues {
   employment_type: EmploymentType;
   apply_url: string | null;
   apply_email: string | null;
+  accepts_applications: boolean;
   location_restriction: string;
   salary: SalaryValues | null;
   seniority: string | null;
   tags: string[];
 }
+
+const APPLY_TARGET_MESSAGE = 'at least one of accepts_applications, apply_url or apply_email is required';
 
 function parseSalary(f: Fields, value: unknown): SalaryValues | null | undefined {
   if (value === undefined) return undefined;
@@ -96,6 +99,7 @@ export function parseNewJob(f: Fields, now: Date): ParsedNewJob {
   const employmentType = f.enumValue('employment_type', EMPLOYMENT_TYPES, { required: true });
   const applyUrl = f.string('apply_url', { url: true });
   const applyEmail = f.string('apply_email', { email: true, max: 254 })?.toLowerCase();
+  const acceptsApplications = f.boolean('accepts_applications') ?? false;
   const locationRestriction = f.string('location_restriction', { max: 120 }) ?? 'worldwide';
   const seniority = f.string('seniority', { max: 80 });
   const tags = f.stringArray('tags') ?? [];
@@ -106,8 +110,8 @@ export function parseNewJob(f: Fields, now: Date): ParsedNewJob {
   if (expiresAt && expiresAt.getTime() <= now.getTime()) {
     f.fail('expires_at', 'must be in the future');
   }
-  if (!applyUrl && !applyEmail) {
-    f.fail('apply_url', 'at least one of apply_url or apply_email is required');
+  if (!acceptsApplications && !applyUrl && !applyEmail) {
+    f.fail('apply_url', APPLY_TARGET_MESSAGE);
   }
   f.throwIfErrors();
 
@@ -119,6 +123,7 @@ export function parseNewJob(f: Fields, now: Date): ParsedNewJob {
       employment_type: employmentType!,
       apply_url: applyUrl ?? null,
       apply_email: applyEmail ?? null,
+      accepts_applications: acceptsApplications,
       location_restriction: locationRestriction,
       salary: salary ?? null,
       seniority: seniority ?? null,
@@ -136,6 +141,7 @@ export interface JobRowLike {
   employment_type: EmploymentType;
   apply_url: string | null;
   apply_email: string | null;
+  accepts_applications: boolean | null;
   location_restriction: string;
   salary_min: string | number | null;
   salary_max: string | number | null;
@@ -161,6 +167,7 @@ export function parseJobUpdate(
     employment_type: existing.employment_type,
     apply_url: existing.apply_url,
     apply_email: existing.apply_email,
+    accepts_applications: Boolean(existing.accepts_applications),
     location_restriction: existing.location_restriction,
     salary:
       existing.salary_min === null && existing.salary_max === null
@@ -207,6 +214,10 @@ export function parseJobUpdate(
       if (v !== undefined) next.apply_email = v.toLowerCase();
     }
   }
+  if (f.has('accepts_applications')) {
+    const v = f.boolean('accepts_applications', { required: true });
+    if (v !== undefined) next.accepts_applications = v;
+  }
   if (f.has('location_restriction')) {
     const v = f.string('location_restriction', { required: true, max: 120 });
     if (v !== undefined) next.location_restriction = v;
@@ -243,8 +254,8 @@ export function parseJobUpdate(
   if (f.has('status')) {
     f.fail('status', 'cannot be changed via update; use the publish or close action');
   }
-  if (!next.apply_url && !next.apply_email) {
-    f.fail('apply_url', 'at least one of apply_url or apply_email is required');
+  if (!next.accepts_applications && !next.apply_url && !next.apply_email) {
+    f.fail('apply_url', APPLY_TARGET_MESSAGE);
   }
   f.throwIfErrors();
   return { values: next, expires_at: expiresAt };

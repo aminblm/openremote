@@ -22,6 +22,10 @@ export interface Config {
   rateLimits: RateLimitConfig;
   trustProxy: boolean;
   openapiPath: string;
+  appUrl: string;
+  webDist: string;
+  featuredJobTtlDays: number;
+  analyticsSecret?: string;
 }
 
 function intEnv(env: NodeJS.ProcessEnv, key: string, fallback: number): number {
@@ -39,6 +43,12 @@ function boolEnv(env: NodeJS.ProcessEnv, key: string, fallback: boolean): boolea
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const featuredJobTtlDays = intEnv(env, 'FEATURED_JOB_TTL_DAYS', 7);
+  if (featuredJobTtlDays < 1) {
+    throw new Error(`Invalid integer for FEATURED_JOB_TTL_DAYS: ${env.FEATURED_JOB_TTL_DAYS}`);
+  }
+  const rawAppUrl = env.APP_URL && env.APP_URL.trim() !== '' ? env.APP_URL.trim() : 'http://localhost:3000';
+  const appUrl = rawAppUrl.replace(/\/+$/, '');
   return {
     port: intEnv(env, 'PORT', 3000),
     host: env.HOST ?? '0.0.0.0',
@@ -59,5 +69,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     trustProxy: boolEnv(env, 'TRUST_PROXY', false),
     openapiPath: fileURLToPath(new URL('../openapi.yaml', import.meta.url)),
+    appUrl,
+    webDist: env.WEB_DIST && env.WEB_DIST.trim() !== '' ? env.WEB_DIST.trim() : fileURLToPath(new URL('../web/dist', import.meta.url)),
+    featuredJobTtlDays,
+    analyticsSecret: env.ANALYTICS_SECRET && env.ANALYTICS_SECRET !== '' ? env.ANALYTICS_SECRET : undefined,
   };
 }

@@ -22,6 +22,16 @@ export function authRouter(ctx: AppContext): Router {
     }
   }
 
+  function verifyEmailText(token: string): string {
+    const link = `${config.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
+    return `Welcome to openremote!\n\nVerify your email address:\n${link}\n\nVerification token: ${token}\n\nThis link and token expire in ${Math.round(config.verifyTokenTtlSeconds / 3600)} hour(s).`;
+  }
+
+  function resetPasswordText(token: string): string {
+    const link = `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+    return `A password reset was requested for your openremote account.\n\nChoose a new password:\n${link}\n\nReset token: ${token}\n\nIf you did not request this, you can ignore this email.`;
+  }
+
   router.post('/register', async (req, res) => {
     const f = new Fields(requireObjectBody(req.body));
     const email = f.string('email', { required: true, email: true, max: 254 })?.toLowerCase();
@@ -54,11 +64,7 @@ export function authRouter(ctx: AppContext): Router {
       throw error;
     }
 
-    await sendSafely(
-      email!,
-      'Verify your openremote email',
-      `Welcome to openremote!\n\nVerification token: ${created.verifyToken}\n\nThis token expires in ${Math.round(config.verifyTokenTtlSeconds / 3600)} hour(s).`,
-    );
+    await sendSafely(email!, 'Verify your openremote email', verifyEmailText(created.verifyToken));
 
     res.status(201).json({ user: serializeUser(created.user), tokens: created.tokens });
   });
@@ -161,6 +167,27 @@ export function authRouter(ctx: AppContext): Router {
     res.status(200).json({ verified: true });
   });
 
+  router.post('/verify-email/resend', requireAuth, async (req, res) => {
+    const now = ctx.now();
+    const userRes = await pool.query(
+      'SELECT id, email, verified_at FROM users WHERE id = $1 AND deleted_at IS NULL',
+      [req.authUser!.id],
+    );
+    const user = userRes.rows[0];
+    if (user && user.verified_at === null) {
+      const token = await withTransaction(pool, async (client) => {
+        await client.query(
+          `UPDATE email_tokens SET consumed_at = $1
+           WHERE user_id = $2 AND purpose = 'verify' AND consumed_at IS NULL`,
+          [now, user.id],
+        );
+        return createEmailToken(client, user.id, 'verify', config.verifyTokenTtlSeconds, now);
+      });
+      await sendSafely(user.email, 'Verify your openremote email', verifyEmailText(token));
+    }
+    res.status(202).json({ accepted: true });
+  });
+
   router.post('/password-reset/request', async (req, res) => {
     const f = new Fields(requireObjectBody(req.body));
     const email = f.string('email', { required: true, email: true, max: 254 })?.toLowerCase();
@@ -174,11 +201,7 @@ export function authRouter(ctx: AppContext): Router {
     if (user) {
       const now = ctx.now();
       const token = await createEmailToken(pool, user.id, 'reset', config.resetTokenTtlSeconds, now);
-      await sendSafely(
-        user.email,
-        'Reset your openremote password',
-        `A password reset was requested for your openremote account.\n\nReset token: ${token}\n\nIf you did not request this, you can ignore this email.`,
-      );
+      await sendSafely(user.email, 'Reset your openremote password', resetPasswordText(token));
     }
     res.status(202).json({ accepted: true });
   });

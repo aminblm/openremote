@@ -1,0 +1,83 @@
+import type { ApplicationStatus, EmploymentType, JobStatus, RemoteType, Salary } from '../api/types';
+
+export function formatSalary(salary: Salary | null): string | null {
+  if (!salary) return null;
+  const { min, max, currency, period } = salary;
+  const suffix = period === 'year' ? '/yr' : period === 'month' ? '/mo' : '/hr';
+  const fmt = (n: number) => `${currency} ${n.toLocaleString()}`;
+  if (min !== null && max !== null) return `${fmt(min)} – ${fmt(max)}${suffix}`;
+  if (min !== null) return `From ${fmt(min)}${suffix}`;
+  if (max !== null) return `Up to ${fmt(max)}${suffix}`;
+  return null;
+}
+
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return '—';
+  return new Date(value).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function remoteTypeLabel(value: RemoteType): string {
+  return value === 'fully_remote' ? 'Fully remote' : 'Hybrid';
+}
+
+export function employmentTypeLabel(value: EmploymentType): string {
+  return value === 'full_time' ? 'Full-time' : value === 'part_time' ? 'Part-time' : 'Contract';
+}
+
+export const JOB_STATUS_TONE: Record<JobStatus, 'green' | 'slate' | 'amber' | 'rose' | 'sky'> = {
+  published: 'green',
+  draft: 'slate',
+  expired: 'amber',
+  closed: 'slate',
+  hidden: 'rose',
+};
+
+export function jobStatusLabel(status: JobStatus): string {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export const APPLICATION_STATUS_TONE: Record<ApplicationStatus, 'green' | 'amber' | 'rose' | 'sky'> = {
+  submitted: 'sky',
+  withdrawn: 'amber',
+  rejected: 'rose',
+  hired: 'green',
+};
+
+export function applicationStatusLabel(status: ApplicationStatus): string {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join('');
+}
+
+export function websiteHost(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+export function safeReturnTo(value: unknown): string {
+  if (typeof value !== 'string') return '/';
+  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
+  return value;
+}

@@ -38,6 +38,67 @@ export function serializeCompany(row: Row) {
   };
 }
 
+export function serializeCompanyDirectoryEntry(row: Row) {
+  return {
+    ...serializeCompany(row),
+    live_job_count: Number(row.live_job_count ?? 0),
+  };
+}
+
+export function serializeCandidateProfile(row: Row) {
+  return {
+    display_name: row.display_name as string,
+    headline: (row.headline as string | null) ?? null,
+    summary: (row.summary as string | null) ?? null,
+    skills: (row.skills as string[] | null) ?? [],
+    website_url: (row.website_url as string | null) ?? null,
+    linkedin_url: (row.linkedin_url as string | null) ?? null,
+    github_url: (row.github_url as string | null) ?? null,
+    created_at: iso(row.created_at)!,
+    updated_at: iso(row.updated_at)!,
+  };
+}
+
+export interface ProfileSnapshot {
+  display_name: string;
+  headline: string | null;
+  summary: string | null;
+  skills: string[];
+  website_url: string | null;
+  linkedin_url: string | null;
+  github_url: string | null;
+}
+
+export function serializeApplication(row: Row, now: Date) {
+  let profile = row.profile_snapshot as ProfileSnapshot | string;
+  if (typeof profile === 'string') profile = JSON.parse(profile) as ProfileSnapshot;
+  return {
+    id: row.id as string,
+    job_id: row.job_id as string,
+    job: {
+      id: row.job_id as string,
+      title: row.job_title as string,
+      company_id: row.job_company_id as string,
+      company_name: row.job_company_name as string,
+      status: effectiveStatus(
+        {
+          hidden_at: row.job_hidden_at,
+          status: row.job_status,
+          expires_at: row.job_expires_at,
+        },
+        now,
+      ),
+    },
+    applicant_user_id: row.applicant_id as string,
+    applicant_email: row.applicant_email as string,
+    profile,
+    cover_letter: (row.cover_letter as string | null) ?? null,
+    status: row.status as 'submitted' | 'withdrawn' | 'rejected' | 'hired',
+    created_at: iso(row.created_at)!,
+    updated_at: iso(row.updated_at)!,
+  };
+}
+
 export function serializeMembership(row: Row) {
   return {
     user_id: row.user_id as string,
@@ -61,6 +122,21 @@ export function effectiveStatus(row: Row, now: Date): EffectiveStatus {
 function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   return Number(value);
+}
+
+export function isLiveJob(row: Row, now: Date): boolean {
+  if (row.hidden_at !== null && row.hidden_at !== undefined) return false;
+  if (row.status !== 'published') return false;
+  if (row.company_suspended) return false;
+  if (!row.expires_at) return false;
+  const expires = row.expires_at instanceof Date ? row.expires_at : new Date(row.expires_at);
+  return expires.getTime() > now.getTime();
+}
+
+export function isFeaturedWindowOpen(row: Row, now: Date): boolean {
+  if (!row.featured_until) return false;
+  const until = row.featured_until instanceof Date ? row.featured_until : new Date(row.featured_until);
+  return until.getTime() > now.getTime();
 }
 
 export function serializeJob(row: Row, now: Date) {
@@ -94,6 +170,9 @@ export function serializeJob(row: Row, now: Date) {
     seniority: (row.seniority as string | null) ?? null,
     tags: (row.tags as string[] | null) ?? [],
     status: effectiveStatus(row, now),
+    accepts_applications: Boolean(row.accepts_applications),
+    featured: isLiveJob(row, now) && isFeaturedWindowOpen(row, now),
+    featured_until: iso(row.featured_until),
     expires_at: iso(row.expires_at),
     published_at: iso(row.published_at),
     created_at: iso(row.created_at)!,

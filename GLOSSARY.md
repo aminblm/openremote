@@ -16,7 +16,11 @@ The link between a User and a Company, carrying the role `owner` or `member`. Me
 
 ## Job
 
-A remote-eligible posting owned by a Company. A Job has a lifecycle status, an expiry, and an apply target. openremote does not process applications.
+A remote-eligible posting owned by a Company. A Job has a lifecycle status, an expiry, and at least one Apply target: openremote's in-platform Application form (when it accepts Applications), an external URL, an email address, or any combination.
+
+## Featured job
+
+A live Job promoted by its Company for a fixed window (`FEATURED_JOB_TTL_DAYS`, default 7 days). A Company may have at most one Job effectively featured at a time. Featured Jobs lead `newest` discovery and feed ordering while the window is open; a Job is effectively featured only while it is live (`published`).
 
 ## Remote type
 
@@ -28,7 +32,15 @@ An optional, free-form description of where a Job's remote work is restricted (f
 
 ## Apply target
 
-Where a seeker applies for a Job: an external URL, an email address, or both. openremote treats it as an opaque destination.
+Where a seeker applies for a Job: an external URL, an email address, openremote's in-platform Application form, or any combination. Every Job must have at least one. External targets are first-class and opaque destinations; openremote never intercepts or inspects what happens beyond the click.
+
+## Candidate profile
+
+A User's reusable application profile: a display name, optional headline, summary, skills, and links. It is required to apply to a Job on openremote and is snapshotted into each Application at submission time, so later edits do not rewrite past Applications.
+
+## Application
+
+A User's submission to a Job that accepts Applications on openremote. It carries a snapshot of the applicant's Candidate profile, an optional cover letter, and a status: `submitted`, `withdrawn`, `rejected`, or `hired`. Withdrawn, rejected, and hired are final. A User may hold at most one Application per Job (even after withdrawing) and cannot apply to their own Company's Job.
 
 ## Job status
 
@@ -58,4 +70,4 @@ An Admin action on a User that blocks login, invalidates their sessions and API 
 
 ## Account deletion
 
-A User's own irreversible removal: personal data (email, password, tokens, Saved jobs, Memberships) is erased or anonymized. A sole owner of a Company must transfer ownership or delete the Company first.
+A User's own irreversible removal: personal data (email, password, tokens, Saved jobs, Memberships, Candidate profile, and the User's own Applications) is erased or anonymized. A sole owner of a Company must transfer ownership or delete the Company first.

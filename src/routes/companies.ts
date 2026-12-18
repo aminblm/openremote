@@ -1,16 +1,123 @@
 import { Router } from 'express';
 import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
-import { conflict, notFound } from '../errors.js';
+import { conflict, notFound, unprocessable, type FieldError } from '../errors.js';
 import { JOB_SELECT, SUSPENDED_COMPANY_FILTER, getCompanyJobOr404, requireMembership } from '../helpers.js';
 import { parseNewJob } from '../jobs.js';
-import { requireAuth } from '../middleware.js';
-import { serializeCompany, serializeJob, serializeMembership } from '../serializers.js';
+import { publicRateLimit, requireAuth } from '../middleware.js';
+import {
+  effectiveStatus,
+  serializeCompany,
+  serializeCompanyDirectoryEntry,
+  serializeJob,
+  serializeMembership,
+} from '../serializers.js';
 import { Fields, parseUuidParam, requireObjectBody } from '../validation.js';
+
+function singleString(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
+  return undefined;
+}
+
+function escapeLike(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+}
+
+const DAY_MS = 86_400_000;
 
 export function companiesRouter(ctx: AppContext): Router {
   const router = Router();
   const { pool, config } = ctx;
+
+  router.get('/', publicRateLimit(ctx), async (req, res) => {
+    const errors: FieldError[] = [];
+    const now = ctx.now();
+
+    const qRaw = singleString(req.query.q)?.trim();
+    const q = qRaw && qRaw.length > 0 ? qRaw : undefined;
+
+    const sortRaw = singleString(req.query.sort);
+    let sort: 'jobs' | 'name' = 'jobs';
+    if (sortRaw !== undefined) {
+      if (sortRaw !== 'jobs' && sortRaw !== 'name') {
+        errors.push({ path: 'sort', message: 'must be one of: jobs, name' });
+      } else {
+        sort = sortRaw;
+      }
+    }
+
+    let limit = 20;
+    const limitRaw = singleString(req.query.limit);
+    if (limitRaw !== undefined) {
+      if (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1 || Number(limitRaw) > 100) {
+        errors.push({ path: 'limit', message: 'must be an integer between 1 and 100' });
+      } else {
+        limit = Number(limitRaw);
+      }
+    }
+    let offset = 0;
+    const offsetRaw = singleString(req.query.offset);
+    if (offsetRaw !== undefined) {
+      if (!/^\d+$/.test(offsetRaw) || Number(offsetRaw) > 1_000_000) {
+        errors.push({ path: 'offset', message: 'must be a non-negative integer' });
+      } else {
+        offset = Number(offsetRaw);
+      }
+    }
+    if (errors.length > 0) throw unprocessable(errors);
+
+    const conditions = [
+      `NOT EXISTS (
+         SELECT 1 FROM company_members scm JOIN users su ON su.id = scm.user_id
+         WHERE scm.company_id = c.id AND su.suspended_at IS NOT NULL
+       )`,
+      `EXISTS (
+         SELECT 1 FROM jobs lj
+         WHERE lj.company_id = c.id AND lj.hidden_at IS NULL AND lj.status = 'published' AND lj.expires_at > $1
+           AND NOT EXISTS (
+             SELECT 1 FROM company_members lscm JOIN users lsu ON lsu.id = lscm.user_id
+             WHERE lscm.company_id = lj.company_id AND lsu.suspended_at IS NOT NULL
+           )
+       )`,
+    ];
+    const params: unknown[] = [now];
+    const add = (value: unknown): string => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+    if (q) conditions.push(`c.name ILIKE ${add(`%${escapeLike(q)}%`)} ESCAPE '\\'`);
+    const where = conditions.join(' AND ');
+
+    const countResult = await pool.query(`SELECT COUNT(*)::int AS total FROM companies c WHERE ${where}`, params);
+    const total = countResult.rows[0].total as number;
+
+    const orderBy =
+      sort === 'jobs'
+        ? 'live_job_count DESC, lower(c.name) ASC, c.name ASC, c.id ASC'
+        : 'lower(c.name) ASC, c.name ASC, c.id ASC';
+    const limitParam = add(limit);
+    const offsetParam = add(offset);
+    const rows = await pool.query(
+      `SELECT c.*,
+              (SELECT COUNT(*)::int FROM jobs j
+               WHERE j.company_id = c.id AND j.hidden_at IS NULL AND j.status = 'published' AND j.expires_at > $1
+                 AND NOT EXISTS (
+                   SELECT 1 FROM company_members jcm JOIN users ju ON ju.id = jcm.user_id
+                   WHERE jcm.company_id = j.company_id AND ju.suspended_at IS NOT NULL
+                 )
+              ) AS live_job_count
+       FROM companies c
+       WHERE ${where}
+       ORDER BY ${orderBy}
+       LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      params,
+    );
+    res.status(200).json({
+      data: rows.rows.map(serializeCompanyDirectoryEntry),
+      pagination: { total, limit, offset },
+    });
+  });
 
   router.post('/', requireAuth, async (req, res) => {
     const f = new Fields(requireObjectBody(req.body));
@@ -132,9 +239,9 @@ export function companiesRouter(ctx: AppContext): Router {
     const inserted = await pool.query(
       `INSERT INTO jobs (
          company_id, title, description, remote_type, employment_type, apply_url, apply_email,
-         location_restriction, salary_min, salary_max, salary_currency, salary_period, seniority, tags,
-         status, expires_at, published_at, created_at, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$18)
+         accepts_applications, location_restriction, salary_min, salary_max, salary_currency, salary_period,
+         seniority, tags, status, expires_at, published_at, created_at, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$19)
        RETURNING id`,
       [
         companyId,
@@ -144,6 +251,7 @@ export function companiesRouter(ctx: AppContext): Router {
         v.employment_type,
         v.apply_url,
         v.apply_email,
+        v.accepts_applications,
         v.location_restriction,
         v.salary?.min ?? null,
         v.salary?.max ?? null,
@@ -159,6 +267,120 @@ export function companiesRouter(ctx: AppContext): Router {
     );
     const job = await getCompanyJobOr404(pool, inserted.rows[0].id);
     res.status(201).json(serializeJob(job, now));
+  });
+
+  router.get('/:companyId/analytics', requireAuth, async (req, res) => {
+    const companyId = parseUuidParam(req.params.companyId);
+    await requireMembership(pool, companyId, req.authUser!.id);
+
+    const daysRaw = singleString(req.query.days);
+    let days = 30;
+    if (daysRaw !== undefined) {
+      if (daysRaw === '7' || daysRaw === '30' || daysRaw === '90') days = Number(daysRaw);
+      else throw unprocessable([{ path: 'days', message: 'must be one of: 7, 30, 90' }]);
+    }
+
+    const now = ctx.now();
+    const todayUtcMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const startUtcMs = todayUtcMs - (days - 1) * DAY_MS;
+    const endUtcMs = todayUtcMs + DAY_MS;
+    const startDay = new Date(startUtcMs).toISOString().slice(0, 10);
+    const todayDay = new Date(todayUtcMs).toISOString().slice(0, 10);
+
+    const jobRes = await pool.query(
+      `${JOB_SELECT} WHERE j.company_id = $1 AND j.hidden_at IS NULL`,
+      [companyId],
+    );
+    const jobIds = jobRes.rows.map((row) => row.id as string);
+
+    const eventRows = jobIds.length === 0
+      ? []
+      : (
+          await pool.query(
+            `SELECT job_id, to_char(day, 'YYYY-MM-DD') AS day, kind, COUNT(*)::int AS count
+             FROM job_events
+             WHERE job_id = ANY($1::uuid[]) AND day >= $2 AND day <= $3
+             GROUP BY job_id, day, kind`,
+            [jobIds, startDay, todayDay],
+          )
+        ).rows;
+
+    const applicationRows = (
+      await pool.query(
+        `SELECT a.job_id, a.created_at
+         FROM applications a JOIN jobs j ON j.id = a.job_id
+         WHERE j.company_id = $1 AND j.hidden_at IS NULL AND a.created_at >= $2 AND a.created_at < $3`,
+        [companyId, new Date(startUtcMs), new Date(endUtcMs)],
+      )
+    ).rows;
+
+    const saveRows = (
+      await pool.query(
+        `SELECT sj.job_id, COUNT(*)::int AS count
+         FROM saved_jobs sj JOIN jobs j ON j.id = sj.job_id
+         WHERE j.company_id = $1 AND j.hidden_at IS NULL
+         GROUP BY sj.job_id`,
+        [companyId],
+      )
+    ).rows;
+
+    const viewsByJob = new Map<string, number>();
+    const clicksByJob = new Map<string, number>();
+    const viewsByDay = new Map<string, number>();
+    const clicksByDay = new Map<string, number>();
+    for (const row of eventRows) {
+      const count = Number(row.count);
+      const target = row.kind === 'view' ? viewsByJob : clicksByJob;
+      target.set(row.job_id, (target.get(row.job_id) ?? 0) + count);
+      const dayTarget = row.kind === 'view' ? viewsByDay : clicksByDay;
+      dayTarget.set(row.day, (dayTarget.get(row.day) ?? 0) + count);
+    }
+    const appsByJob = new Map<string, number>();
+    const appsByDay = new Map<string, number>();
+    for (const row of applicationRows) {
+      appsByJob.set(row.job_id, (appsByJob.get(row.job_id) ?? 0) + 1);
+      const created = row.created_at instanceof Date ? row.created_at : new Date(row.created_at);
+      const day = created.toISOString().slice(0, 10);
+      appsByDay.set(day, (appsByDay.get(day) ?? 0) + 1);
+    }
+    const savesByJob = new Map<string, number>();
+    for (const row of saveRows) savesByJob.set(row.job_id, Number(row.count));
+
+    const totals = { views: 0, apply_clicks: 0, applications: 0, saves: 0 };
+    const jobs = jobRes.rows
+      .map((row) => {
+        const views = viewsByJob.get(row.id) ?? 0;
+        const applyClicks = clicksByJob.get(row.id) ?? 0;
+        const applications = appsByJob.get(row.id) ?? 0;
+        const saves = savesByJob.get(row.id) ?? 0;
+        totals.views += views;
+        totals.apply_clicks += applyClicks;
+        totals.applications += applications;
+        totals.saves += saves;
+        return {
+          job_id: row.id as string,
+          title: row.title as string,
+          status: effectiveStatus(row, now),
+          views,
+          apply_clicks: applyClicks,
+          applications,
+          saves,
+        };
+      })
+      .sort((a, b) => b.views - a.views || a.title.localeCompare(b.title));
+
+    const series: Array<{ date: string; views: number; apply_clicks: number; applications: number }> = [];
+    for (let ms = startUtcMs; ms <= todayUtcMs; ms += DAY_MS) {
+      const date = new Date(ms).toISOString().slice(0, 10);
+      series.push({
+        date,
+        views: viewsByDay.get(date) ?? 0,
+        apply_clicks: clicksByDay.get(date) ?? 0,
+        applications: appsByDay.get(date) ?? 0,
+      });
+    }
+
+    res.status(200).json({ days, totals, series, jobs });
   });
 
   router.post('/:companyId/members', requireAuth, async (req, res) => {

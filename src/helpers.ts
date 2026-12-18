@@ -59,3 +59,17 @@ export async function getCompanyJobOr404(pool: Pool, jobId: string): Promise<Rec
   if (result.rowCount === 0) throw notFound('Job not found');
   return result.rows[0];
 }
+
+export const APPLICATION_SELECT = `
+  SELECT a.*, j.title AS job_title, j.company_id AS job_company_id, c.name AS job_company_name,
+         j.status AS job_status, j.expires_at AS job_expires_at, j.hidden_at AS job_hidden_at
+  FROM applications a
+  JOIN jobs j ON j.id = a.job_id
+  JOIN companies c ON c.id = j.company_id
+`;
+
+export async function getApplicationOr404(pool: Pool, applicationId: string): Promise<Record<string, any>> {
+  const result = await pool.query(`${APPLICATION_SELECT} WHERE a.id = $1`, [applicationId]);
+  if (result.rowCount === 0) throw notFound('Application not found');
+  return result.rows[0];
+}
