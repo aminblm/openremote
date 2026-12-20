@@ -1,5 +1,7 @@
 # openremote
 
+[![CI](https://github.com/aminblm/openremote/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/aminblm/openremote/actions/workflows/ci.yml)
+
 An open-source, self-hostable job board for **remote jobs**: a documented REST API plus a same-origin web app. Companies publish remote-eligible Jobs, manage members and applicants, and read first-party analytics; job seekers search and filter Jobs, save them, keep a Candidate profile, and apply either on openremote or through each Job's external Apply target; Admins moderate Reports and Users.
 
 - **Contract:** [`openapi.yaml`](./openapi.yaml) (OpenAPI 3.1, spec-first; responses are validated against it in tests)
@@ -171,6 +173,24 @@ npm run test:web  # web page tests (Vitest + Testing Library + MSW)
 Backend tests drive the real HTTP API over a PostgreSQL wire-protocol connection and validate every JSON response against `openapi.yaml`. By default they launch an embedded PGlite (PostgreSQL compiled to WebAssembly) exposed through `@electric-sql/pglite-socket`, so no Docker or native PostgreSQL install is required. To use an existing PostgreSQL instead, set `TEST_DATABASE_URL` to a disposable database. Test files run sequentially and truncate all tables before each test.
 
 Web tests render the real route table in jsdom and intercept every request with MSW; they cover public discovery and Job detail (including beacons and reporting), the company directory, auth and account flows, Candidate profiles and Applications, the company console (Jobs, members, applicants, analytics), and Admin moderation and user management.
+
+## CI and dependency updates
+
+Every push to `master`, pull request targeting `master`, and manual run executes three parallel GitHub Actions checks on Node 22:
+
+- `backend` — typecheck, HTTP-seam tests (which validate responses against `openapi.yaml`), and production build
+- `web` — typecheck, page tests, and Vite production build
+- `docker` — builds the Docker image from the committed lockfiles (no push, no runtime smoke test)
+
+No service containers or repository secrets are required: backend tests use embedded PGlite and web tests use MSW.
+
+Dependabot checks for updates weekly (Mondays) to root npm packages, `web/` npm packages, GitHub Actions, and the Docker base image. Minor and patch updates are grouped per ecosystem; majors arrive separately. Dependabot pull requests are validated by the same checks and merged manually.
+
+Release notes are kept as a single rolling draft GitHub Release updated on every push to `master` by release-drafter. Notes are grouped into Features, Fixes, Dependencies, and Maintenance / Other. The draft title and tag resolve to `vX.Y.Z` from `major`/`minor`/`patch` pull-request labels (default patch), starting at `v1.0.0`; publishing the draft is manual. Branches named `feat/*` and `fix/*` are auto-labeled `feature` and `fix`.
+
+### Branch protection
+
+Create the labels `feature`, `fix`, `major`, `minor`, and `patch` in GitHub (Dependabot creates `dependencies` automatically), then protect `master` and require the `backend`, `web`, and `docker` status checks before merging. Branch protection is a repository setting and is not automated in this repo.
 
 ## Project layout
 
