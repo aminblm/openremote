@@ -121,9 +121,10 @@ All configuration is via environment variables.
 | `WEB_DIST` | `web/dist` | Built SPA directory served by the API; if missing the server is API-only |
 | `FEATURED_JOB_TTL_DAYS` | `7` | Featured Job window in days (integer ≥ 1) |
 | `ANALYTICS_SECRET` | random per boot | Secret for HMAC visitor hashing in analytics; set it to keep hashes stable across restarts |
-| `MAIL_TRANSPORT` | `console` | `console`, `memory`, or `smtp` |
+| `MAIL_TRANSPORT` | `console` | `console`, `memory`, `smtp`, or `resend` |
 | `MAIL_FROM` | `openremote@localhost` | Sender address |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` | — | SMTP settings when `MAIL_TRANSPORT=smtp` |
+| `RESEND_API_KEY` / `RESEND_API_URL` | — / `https://api.resend.com/emails` | Resend HTTPS API settings when `MAIL_TRANSPORT=resend` (works on hosts that block outbound SMTP) |
 | `RATE_LIMIT_ENABLED` | `true` | Toggle fixed-window rate limiting |
 | `RATE_LIMIT_PUBLIC_PER_MINUTE` | `120` | Per-IP limit on public reads (`/v1/jobs`, `/v1/companies/...`) |
 | `RATE_LIMIT_AUTH_PER_MINUTE` | `20` | Per-IP limit on `/v1/auth/*` |
