@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "shell", "resource": "git push*", "effect": "deny" },
+    { "action": "shell", "resource": "git push origin main", "effect": "ask" },
+    { "action": "shell", "resource": "git push origin prod", "effect": "ask" },
+    { "action": "shell", "resource": "git push origin dev:main", "effect": "ask" },
+    { "action": "shell", "resource": "git push origin main:prod", "effect": "ask" },
+    { "action": "shell", "resource": "git push origin dev", "effect": "allow" },
+    { "action": "shell", "resource": "git push -u origin dev", "effect": "allow" },
+    { "action": "shell", "resource": "git push --set-upstream origin dev", "effect": "allow" }
+  ]
+}

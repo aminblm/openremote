@@ -1,6 +1,6 @@
 # openremote
 
-[![CI](https://github.com/aminblm/openremote/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/aminblm/openremote/actions/workflows/ci.yml)
+[![CI](https://github.com/aminblm/openremote/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aminblm/openremote/actions/workflows/ci.yml)
 
 An open-source, self-hostable job board for **remote jobs**: a documented REST API plus a same-origin web app. Companies publish remote-eligible Jobs, manage members and applicants, and read first-party analytics; job seekers search and filter Jobs, save them, keep a Candidate profile, and apply either on openremote or through each Job's external Apply target; Admins moderate Reports and Users.
 
@@ -176,7 +176,7 @@ Web tests render the real route table in jsdom and intercept every request with 
 
 ## CI and dependency updates
 
-Every push to `master`, pull request targeting `master`, and manual run executes three parallel GitHub Actions checks on Node 22:
+Every push to `dev`, `main`, or `prod`, pull request targeting `dev` or `main`, and manual run executes three parallel GitHub Actions checks on Node 22:
 
 - `backend` — typecheck, HTTP-seam tests (which validate responses against `openapi.yaml`), and production build
 - `web` — typecheck, page tests, and Vite production build
@@ -186,11 +186,20 @@ No service containers or repository secrets are required: backend tests use embe
 
 Dependabot checks for updates weekly (Mondays) to root npm packages, `web/` npm packages, GitHub Actions, and the Docker base image. Minor and patch updates are grouped per ecosystem; majors arrive separately. Dependabot pull requests are validated by the same checks and merged manually.
 
-Release notes are kept as a single rolling draft GitHub Release updated on every push to `master` by release-drafter. Notes are grouped into Features, Fixes, Dependencies, and Maintenance / Other. The draft title and tag resolve to `vX.Y.Z` from `major`/`minor`/`patch` pull-request labels (default patch), starting at `v1.0.0`; publishing the draft is manual. Branches named `feat/*` and `fix/*` are auto-labeled `feature` and `fix`.
+Release notes are kept as a single rolling draft GitHub Release updated on every push to `main` by release-drafter. Notes are grouped into Features, Fixes, Dependencies, and Maintenance / Other. The draft title and tag resolve to `vX.Y.Z` from `major`/`minor`/`patch` pull-request labels (default patch), starting at `v1.0.0`; publishing the draft is manual. Branches named `feat/*` and `fix/*` are auto-labeled `feature` and `fix`.
+
+### Branch workflow
+
+- `dev` — integration branch for day-to-day work. Agents work here directly and push completed work to `dev` after checks pass; create short-lived feature branches only for large or risky changes.
+- `main` — release-ready branch and GitHub default branch. Promote `dev` to `main` only on explicit request with a fast-forward push: `git push origin dev:main`.
+- `prod` — commit considered deployed. Promote `main` to `prod` only on explicit request with a fast-forward push: `git push origin main:prod`. No deployment pipeline is wired up yet; `prod` is only a marker for now.
+- Hotfixes made on `main` or `prod` are merged back into `dev`.
+
+`opencode.json` enforces the agent side of this flow: pushing to `dev` is allowed, pushing to `main`/`prod` or promoting between branches asks for approval, and force pushes and pushes to other branches or remotes are denied. `AGENTS.md` records the same workflow for agents.
 
 ### Branch protection
 
-Create the labels `feature`, `fix`, `major`, `minor`, and `patch` in GitHub (Dependabot creates `dependencies` automatically), then protect `master` and require the `backend`, `web`, and `docker` status checks before merging. Branch protection is a repository setting and is not automated in this repo.
+Create the labels `feature`, `fix`, `major`, `minor`, and `patch` in GitHub (Dependabot creates `dependencies` automatically), then protect `main` and `prod`: require the `backend`, `web`, and `docker` status checks, block force pushes and deletions, and do not require pull requests (promotions are direct fast-forward pushes whose commits already passed CI on `dev`). Leave `dev` unprotected so agents can push to it. Branch protection is a repository setting and is not automated in this repo.
 
 ## Project layout
 
