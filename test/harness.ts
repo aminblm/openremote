@@ -165,6 +165,7 @@ export interface ServerOptions {
   clock?: TestClock;
   reset?: boolean;
   mailer?: Mailer;
+  fetchImpl?: typeof fetch;
 }
 
 export async function withServer(
@@ -184,7 +185,7 @@ export async function withServer(
   if (config.adminEmail) {
     await promoteAdminByEmail(pool, config.adminEmail, clock());
   }
-  const app = createApp({ pool, config, mailer, now: clock, openapi });
+  const app = createApp({ pool, config, mailer, now: clock, openapi, fetchImpl: options.fetchImpl });
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

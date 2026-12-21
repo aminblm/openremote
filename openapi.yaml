@@ -985,6 +985,31 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/populate:
+    post:
+      summary: Populate Companies and Jobs from recent remote software engineering listings (admin only)
+      description: >-
+        Fetches the newest unseen remote software engineering listings published in the last 30
+        days from the configured Remotive-shaped source, capped at 50 new Jobs per call. Inserts
+        them as published Jobs with `apply_url` set to the source listing URL and with the
+        calling Admin as owner of newly created Companies. Companies dedupe case-insensitively
+        by name (filling missing website/logo); existing Jobs are matched by `apply_url` and are
+        never modified. Writes happen in one transaction after a successful fetch and parse.
+        Returns 503 and writes nothing if the source cannot be fetched or parsed.
+      responses:
+        '200':
+          description: Import summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PopulateResult' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/Problem'
   /v1/admin/reports:
     get:
       summary: List Reports (admin only)
@@ -1184,7 +1209,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     ServiceUnavailable:
-      description: Mail delivery unavailable
+      description: External service unavailable (mail delivery or job source)
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -1599,6 +1624,14 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/MyCompany' }
+    PopulateResult:
+      type: object
+      required: [fetched, companies_created, jobs_created, skipped]
+      properties:
+        fetched: { type: integer, minimum: 0 }
+        companies_created: { type: integer, minimum: 0 }
+        jobs_created: { type: integer, minimum: 0 }
+        skipped: { type: integer, minimum: 0 }
     AdminUserList:
       type: object
       required: [data, pagination]

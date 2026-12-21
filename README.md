@@ -117,6 +117,7 @@ All configuration is via environment variables.
 | `RESET_TOKEN_TTL_SECONDS` | `3600` | Password reset token lifetime |
 | `DEFAULT_JOB_TTL_DAYS` | `30` | Default expiry set when a Job is published |
 | `APP_URL` | `http://localhost:3000` | Public origin for mail links and RSS feed links (trailing slash stripped) |
+| `POPULATE_SOURCE_URL` | Remotive software-dev API | Admin-only `POST /v1/populate` upstream JSON feed |
 | `WEB_DIST` | `web/dist` | Built SPA directory served by the API; if missing the server is API-only |
 | `FEATURED_JOB_TTL_DAYS` | `7` | Featured Job window in days (integer ≥ 1) |
 | `ANALYTICS_SECRET` | random per boot | Secret for HMAC visitor hashing in analytics; set it to keep hashes stable across restarts |
@@ -152,8 +153,11 @@ Base path `/v1`. All IDs are UUIDs; errors are RFC 9457 `application/problem+jso
 | Applications | `POST /v1/jobs/{id}/applications`, `GET /v1/jobs/{id}/applications`, `GET/PATCH /v1/applications/{id}`, `POST /v1/applications/{id}/withdraw` |
 | Reports | `POST /v1/jobs/{id}/reports` |
 | Admin | `GET /v1/admin/reports`, `PATCH /v1/admin/reports/{id}`, `POST /v1/admin/jobs/{id}/hide`, `/restore`, `GET /v1/admin/users`, `POST /v1/admin/users/{id}/suspend`, `/unsuspend` |
+| Populate | `POST /v1/populate` (admin only; imports the newest remote software engineering listings as published Jobs) |
 
 Auth signup and every new password sign-in return `202 { otp_required, challenge_token, expires_at }` and issue no tokens until the 6-digit code emailed to the address is submitted to `/v1/auth/otp/verify`. Existing sessions, refresh tokens, personal API tokens and password reset links do not require a new code. OTP delivery failures return `503` and resends before the cooldown return `429` with `Retry-After`.
+
+`POST /v1/populate` fetches the newest unseen remote software engineering listings published in the last 30 days from `POPULATE_SOURCE_URL` (Remotive-shaped JSON), capped at 50 new Jobs per call. It creates missing Companies with the calling Admin as owner, dedupes Companies case-insensitively by name and Jobs by `apply_url`, leaves existing Jobs untouched, and returns `{ fetched, companies_created, jobs_created, skipped }`. Source failures return `503` and write nothing.
 
 ### Jobs at a glance
 

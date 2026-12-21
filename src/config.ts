@@ -26,6 +26,7 @@ export interface Config {
   appUrl: string;
   webDist: string;
   featuredJobTtlDays: number;
+  populateSourceUrl: string;
   analyticsSecret?: string;
 }
 
@@ -74,6 +75,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     appUrl,
     webDist: env.WEB_DIST && env.WEB_DIST.trim() !== '' ? env.WEB_DIST.trim() : fileURLToPath(new URL('../web/dist', import.meta.url)),
     featuredJobTtlDays,
+    populateSourceUrl:
+      env.POPULATE_SOURCE_URL && env.POPULATE_SOURCE_URL.trim() !== ''
+        ? env.POPULATE_SOURCE_URL.trim()
+        : 'https://remotive.com/api/remote-jobs?category=software-dev',
     analyticsSecret: env.ANALYTICS_SECRET && env.ANALYTICS_SECRET !== '' ? env.ANALYTICS_SECRET : undefined,
   };
 }

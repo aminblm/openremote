@@ -12,5 +12,6 @@ export interface AppContext {
   limiters: Limiters;
   openapi: Record<string, unknown>;
   analyticsSecret: string;
+  fetchImpl: typeof fetch;
   analyticsLastPurgeAt?: number;
 }

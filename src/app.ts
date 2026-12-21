@@ -22,6 +22,7 @@ import { companiesRouter } from './routes/companies.js';
 import { jobsRouter } from './routes/jobs.js';
 import { authRateLimit } from './middleware.js';
 import { meRouter } from './routes/me.js';
+import { populateRouter } from './routes/populate.js';
 
 export interface AppDeps {
   pool: Pool;
@@ -29,6 +30,7 @@ export interface AppDeps {
   mailer?: Mailer;
   now?: Clock;
   openapi?: Record<string, unknown>;
+  fetchImpl?: typeof fetch;
 }
 
 const DOCS_HTML = `<!doctype html>
@@ -69,6 +71,7 @@ export function createApp(deps: AppDeps): express.Express {
     limiters: createLimiters(config, now),
     openapi,
     analyticsSecret: config.analyticsSecret ?? randomBytes(32).toString('hex'),
+    fetchImpl: deps.fetchImpl ?? fetch,
   };
 
   const app = express();
@@ -109,6 +112,7 @@ export function createApp(deps: AppDeps): express.Express {
   app.use('/v1/jobs', jobsRouter(ctx));
   app.use('/v1/me', meRouter(ctx));
   app.use('/v1/applications', applicationsRouter(ctx));
+  app.use('/v1/populate', populateRouter(ctx));
   app.use('/v1/admin', adminRouter(ctx));
 
   const webRoot = path.resolve(config.webDist);
