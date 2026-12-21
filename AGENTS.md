@@ -13,7 +13,10 @@
 
 ## Checks
 
-Before pushing, run the checks relevant to the change; run the full suite before finishing a task:
+Before pushing, run the checks relevant to the change:
 
 - Backend: `npm run typecheck` and `npm test`
 - Web: `npm run typecheck:web` and `npm run test:web`
+- Docker (when the Dockerfile or lockfiles change): `docker build -t openremote:ci .`
+
+Run the backend and web checks for every change; CI also builds the Docker image on every push.

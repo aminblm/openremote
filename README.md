@@ -195,7 +195,7 @@ Release notes are kept as a single rolling draft GitHub Release updated on every
 - `prod` — commit considered deployed. Promote `main` to `prod` only on explicit request with a fast-forward push: `git push origin main:prod`. No deployment pipeline is wired up yet; `prod` is only a marker for now.
 - Hotfixes made on `main` or `prod` are merged back into `dev`.
 
-`opencode.json` enforces the agent side of this flow: pushing to `dev` is allowed, pushing to `main`/`prod` or promoting between branches asks for approval, and force pushes and pushes to other branches or remotes are denied. `AGENTS.md` records the same workflow for agents.
+`opencode.json` enforces the agent side of this flow: the standard push to `dev` is allowed, the standard push/promotion commands targeting `main` or `prod` ask for approval, and all other push forms — including force pushes and pushes to other branches or remotes — are denied. `AGENTS.md` records the same workflow for agents.
 
 ### Branch protection
 
