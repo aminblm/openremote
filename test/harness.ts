@@ -8,7 +8,7 @@ import SwaggerParser from '@apidevtools/swagger-parser';
 import { createApp, loadOpenApi, promoteAdminByEmail } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { createPool, migrate, type Pool } from '../src/db.js';
-import { MemoryMailer, type MailMessage } from '../src/mailer.js';
+import { MemoryMailer, type MailMessage, type Mailer } from '../src/mailer.js';
 
 export interface TestClock {
   (): Date;
@@ -154,7 +154,7 @@ async function validateResponse(method: string, rawPath: string, status: number,
 }
 
 const ALL_TABLES =
-  'users, sessions, api_tokens, email_tokens, companies, company_members, jobs, reports, saved_jobs, candidate_profiles, applications, job_events';
+  'users, sessions, api_tokens, email_tokens, otp_challenges, companies, company_members, jobs, reports, saved_jobs, candidate_profiles, applications, job_events';
 
 export async function resetDatabase(pool: Pool): Promise<void> {
   await pool.query(`TRUNCATE TABLE ${ALL_TABLES} RESTART IDENTITY CASCADE`);
@@ -164,6 +164,7 @@ export interface ServerOptions {
   env?: Record<string, string>;
   clock?: TestClock;
   reset?: boolean;
+  mailer?: Mailer;
 }
 
 export async function withServer(
@@ -178,7 +179,7 @@ export async function withServer(
     DOCS_ENABLED: 'true',
     ...options.env,
   });
-  const mailer = new MemoryMailer();
+  const mailer = (options.mailer ?? new MemoryMailer()) as MemoryMailer;
   const openapi = loadOpenApi(config);
   if (config.adminEmail) {
     await promoteAdminByEmail(pool, config.adminEmail, clock());
@@ -232,6 +233,12 @@ export function tokenFromMail(mail: MailMessage): string {
   return match[1];
 }
 
+export function codeFromMail(mail: MailMessage): string {
+  const match = /\b(\d{6})\b/.exec(mail.text);
+  if (!match) throw new Error(`No 6-digit code found in mail: ${mail.text}`);
+  return match[1];
+}
+
 export function lastMailTo(server: TestServer, email: string): MailMessage {
   const matches = server.mailer.outbox.filter((m) => m.to.toLowerCase() === email.toLowerCase());
   if (matches.length === 0) throw new Error(`No mail sent to ${email}`);
@@ -252,12 +259,20 @@ export async function registerUser(
   password = 'password123',
 ): Promise<TestUser> {
   const res = await server.request('POST', '/v1/auth/register', { body: { email, password } });
-  if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
+  if (res.status !== 202) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
+  const challengeToken = res.body.challenge_token as string;
+  const code = codeFromMail(lastMailTo(server, email.toLowerCase()));
+  const verified = await server.request('POST', '/v1/auth/otp/verify', {
+    body: { challenge_token: challengeToken, code },
+  });
+  if (verified.status !== 200) {
+    throw new Error(`register verification failed: ${verified.status} ${JSON.stringify(verified.body)}`);
+  }
   return {
-    id: res.body.user.id,
+    id: verified.body.user.id,
     email,
-    token: res.body.tokens.access_token,
-    refresh_token: res.body.tokens.refresh_token,
+    token: verified.body.tokens.access_token,
+    refresh_token: verified.body.tokens.refresh_token,
     password,
   };
 }
@@ -268,12 +283,20 @@ export async function loginUser(
   password = 'password123',
 ): Promise<TestUser> {
   const res = await server.request('POST', '/v1/auth/login', { body: { email, password } });
-  if (res.status !== 200) throw new Error(`login failed: ${res.status} ${JSON.stringify(res.body)}`);
+  if (res.status !== 202) throw new Error(`login failed: ${res.status} ${JSON.stringify(res.body)}`);
+  const challengeToken = res.body.challenge_token as string;
+  const code = codeFromMail(lastMailTo(server, email.toLowerCase()));
+  const verified = await server.request('POST', '/v1/auth/otp/verify', {
+    body: { challenge_token: challengeToken, code },
+  });
+  if (verified.status !== 200) {
+    throw new Error(`login verification failed: ${verified.status} ${JSON.stringify(verified.body)}`);
+  }
   return {
-    id: res.body.user.id,
+    id: verified.body.user.id,
     email,
-    token: res.body.tokens.access_token,
-    refresh_token: res.body.tokens.refresh_token,
+    token: verified.body.tokens.access_token,
+    refresh_token: verified.body.tokens.refresh_token,
     password,
   };
 }

@@ -356,40 +356,42 @@ paths:
           $ref: '#/components/responses/Problem'
   /v1/auth/register:
     post:
-      summary: Register a User
+      summary: Register a User and email a one-time verification code
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/RegisterInput' }
       responses:
-        '201':
-          description: Registered and signed in
+        '202':
+          description: Verification code sent; complete signup with `/v1/auth/otp/verify`
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthResponse' }
+              schema: { $ref: '#/components/schemas/OtpChallenge' }
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
         default:
           $ref: '#/components/responses/Problem'
   /v1/auth/login:
     post:
-      summary: Sign in
+      summary: Check email and password and email a one-time sign-in code
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/LoginInput' }
       responses:
-        '200':
-          description: Signed in
+        '202':
+          description: Verification code sent; complete sign-in with `/v1/auth/otp/verify`
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthResponse' }
+              schema: { $ref: '#/components/schemas/OtpChallenge' }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -398,6 +400,64 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/otp/verify:
+    post:
+      summary: Verify a one-time code to finish signup or sign-in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OtpVerifyInput' }
+      responses:
+        '200':
+          description: Verified; the User and session tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/otp/resend:
+    post:
+      summary: Send a fresh one-time code for an active challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OtpChallengeTokenInput' }
+      responses:
+        '202':
+          description: Fresh verification code sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OtpResendResponse' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
         default:
           $ref: '#/components/responses/Problem'
   /v1/auth/refresh:
@@ -430,41 +490,6 @@ paths:
           description: Signed out
         '401':
           $ref: '#/components/responses/Unauthorized'
-        default:
-          $ref: '#/components/responses/Problem'
-  /v1/auth/verify-email/resend:
-    post:
-      summary: Send a fresh verification link to the signed-in unverified User
-      responses:
-        '202':
-          description: Accepted (always; verified Users get nothing sent)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AcceptedResponse' }
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        default:
-          $ref: '#/components/responses/Problem'
-  /v1/auth/verify-email:
-    post:
-      summary: Verify an email address with a token
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/TokenInput' }
-      responses:
-        '200':
-          description: Verified
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/VerifiedResponse' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/Problem'
   /v1/auth/password-reset/request:
@@ -1158,6 +1183,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    ServiceUnavailable:
+      description: Mail delivery unavailable
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Problem:
       description: Error
       content:
@@ -1390,11 +1420,19 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/Report' }
-    VerifiedResponse:
+    OtpChallenge:
       type: object
-      required: [verified]
+      required: [otp_required, challenge_token, expires_at]
       properties:
-        verified: { type: boolean }
+        otp_required: { type: boolean, enum: [true] }
+        challenge_token: { type: string }
+        expires_at: { type: string, format: date-time }
+    OtpResendResponse:
+      type: object
+      required: [accepted, expires_at]
+      properties:
+        accepted: { type: boolean }
+        expires_at: { type: string, format: date-time }
     AcceptedResponse:
       type: object
       required: [accepted]
@@ -1422,11 +1460,17 @@ components:
       required: [refresh_token]
       properties:
         refresh_token: { type: string }
-    TokenInput:
+    OtpVerifyInput:
       type: object
-      required: [token]
+      required: [challenge_token, code]
       properties:
-        token: { type: string }
+        challenge_token: { type: string }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+    OtpChallengeTokenInput:
+      type: object
+      required: [challenge_token]
+      properties:
+        challenge_token: { type: string }
     EmailInput:
       type: object
       required: [email]

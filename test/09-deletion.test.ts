@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createCompany, createJob, makeAdmin, registerUser, withServer } from './harness.js';
+import { createClock, createCompany, createJob, makeAdmin, registerUser, withServer } from './harness.js';
 
 describe('account deletion, ownership transfer and company deletion', () => {
   it('blocks sole owners, requires the right password, and anonymizes on deletion', async () => {
-    await withServer(async (server) => {
-      const owner = await registerUser(server, 'owner@example.com');
+    const clock = createClock();
+    await withServer(
+      async (server) => {
+        const owner = await registerUser(server, 'owner@example.com');
       const admin = await registerUser(server, 'admin@example.com');
       await makeAdmin(server, admin);
       const company = await createCompany(server, owner.token);
@@ -64,6 +66,7 @@ describe('account deletion, ownership transfer and company deletion', () => {
       expect((await server.request('GET', `/v1/jobs/${job.id}`)).status).toBe(200);
 
       // Saved jobs are gone: a new user with the same email can register and has nothing saved.
+      clock.advance(60_000);
       const reincarnated = await registerUser(server, 'owner@example.com');
       expect((await server.request('GET', '/v1/me/saved-jobs', { token: reincarnated.token })).body.data).toEqual([]);
 
@@ -71,7 +74,9 @@ describe('account deletion, ownership transfer and company deletion', () => {
       const reports = await server.request('GET', '/v1/admin/reports', { token: admin.token });
       expect(reports.body.data).toHaveLength(1);
       expect(reports.body.data[0].reporter).toEqual({ id: owner.id, email: null });
-    });
+    },
+      { clock },
+    );
   });
 
   it('lets members delete their account without owning companies', async () => {

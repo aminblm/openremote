@@ -17,7 +17,7 @@ describe('rate limiting', () => {
         const user = await server.request('POST', '/v1/auth/register', {
           body: { email: 'public@example.com', password: 'password123' },
         });
-        expect(user.status).toBe(201);
+        expect(user.status).toBe(202);
 
         clock.advance(50_000); // into the next minute window
         expect((await server.request('GET', '/v1/jobs')).status).toBe(200);
@@ -51,13 +51,10 @@ describe('rate limiting', () => {
         expect(limited.headers.get('retry-after')).toBeTruthy();
 
         clock.advance(60_000);
-        const alice = await server.request('POST', '/v1/auth/register', {
-          body: { email: 'alice@example.com', password: 'password123' },
-        });
-        expect(alice.status).toBe(201);
+        const alice = await registerUser(server, 'alice@example.com');
 
         // Writes: two allowed per user per window.
-        const tokenA = alice.body.tokens.access_token as string;
+        const tokenA = alice.token;
         const registerWrite = (token: string, name: string) =>
           server.request('POST', '/v1/companies', { token, body: { name } });
         expect((await registerWrite(tokenA, 'One')).status).toBe(201);
@@ -65,12 +62,10 @@ describe('rate limiting', () => {
         const writeLimited = await registerWrite(tokenA, 'Three');
         expect(writeLimited.status).toBe(429);
 
-        // A different user has their own write bucket (auth bucket has room).
-        const bob = await server.request('POST', '/v1/auth/register', {
-          body: { email: 'bob@example.com', password: 'password123' },
-        });
-        expect(bob.status).toBe(201);
-        const tokenB = bob.body.tokens.access_token as string;
+        // A different user has their own write bucket (with a fresh auth window).
+        clock.advance(60_000);
+        const bob = await registerUser(server, 'bob@example.com');
+        const tokenB = bob.token;
         expect((await registerWrite(tokenB, 'Bob Co')).status).toBe(201);
 
         // Reads by Bob are unaffected by Alice's write bucket.
@@ -106,5 +101,3 @@ describe('rate limiting', () => {
     );
   });
 });
-
-void registerUser;

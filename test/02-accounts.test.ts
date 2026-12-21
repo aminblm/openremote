@@ -1,29 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { createClock, registerUser, withServer } from './harness.js';
+import { codeFromMail, createClock, lastMailTo, registerUser, withServer } from './harness.js';
 
 describe('accounts', () => {
-  it('registers, signs in and identifies the current user', async () => {
+  it('registers with an emailed code, signs in with an emailed code and identifies the current user', async () => {
     await withServer(async (server) => {
       const reg = await server.request('POST', '/v1/auth/register', {
         body: { email: 'Ada@Example.com', password: 'password123' },
       });
-      expect(reg.status).toBe(201);
-      expect(reg.body.user.email).toBe('ada@example.com');
-      expect(reg.body.user.is_admin).toBe(false);
-      expect(reg.body.user.email_verified).toBe(false);
-      expect(reg.body.tokens.token_type).toBe('Bearer');
-      expect(reg.body.tokens.access_token).toBeTruthy();
+      expect(reg.status).toBe(202);
+      expect(reg.body.otp_required).toBe(true);
+      expect(reg.body.challenge_token).toBeTruthy();
+      expect(reg.body.expires_at).toBeTruthy();
+      expect(reg.body.user).toBeUndefined();
+      expect(reg.body.tokens).toBeUndefined();
 
-      const me = await server.request('GET', '/v1/me', { token: reg.body.tokens.access_token });
+      // No User exists until the emailed code is verified.
+      const early = await server.request('POST', '/v1/auth/login', {
+        body: { email: 'ada@example.com', password: 'password123' },
+      });
+      expect(early.status).toBe(401);
+
+      const signupMail = lastMailTo(server, 'ada@example.com');
+      expect(signupMail.subject).toBe('Verify your openremote email');
+      const verified = await server.request('POST', '/v1/auth/otp/verify', {
+        body: { challenge_token: reg.body.challenge_token, code: codeFromMail(signupMail) },
+      });
+      expect(verified.status).toBe(200);
+      expect(verified.body.user.email).toBe('ada@example.com');
+      expect(verified.body.user.is_admin).toBe(false);
+      expect(verified.body.user.email_verified).toBe(true);
+      expect(verified.body.tokens.token_type).toBe('Bearer');
+      expect(verified.body.tokens.access_token).toBeTruthy();
+
+      const me = await server.request('GET', '/v1/me', { token: verified.body.tokens.access_token });
       expect(me.status).toBe(200);
-      expect(me.body.id).toBe(reg.body.user.id);
+      expect(me.body.id).toBe(verified.body.user.id);
       expect(me.body.email).toBe('ada@example.com');
 
       const login = await server.request('POST', '/v1/auth/login', {
         body: { email: 'ADA@example.com', password: 'password123' },
       });
-      expect(login.status).toBe(200);
-      expect(login.body.user.id).toBe(reg.body.user.id);
+      expect(login.status).toBe(202);
+      expect(login.body.otp_required).toBe(true);
+      expect(login.body.tokens).toBeUndefined();
+      const loginMail = lastMailTo(server, 'ada@example.com');
+      expect(loginMail.subject).toBe('Your openremote sign-in code');
+      const loggedIn = await server.request('POST', '/v1/auth/otp/verify', {
+        body: { challenge_token: login.body.challenge_token, code: codeFromMail(loginMail) },
+      });
+      expect(loggedIn.status).toBe(200);
+      expect(loggedIn.body.user.id).toBe(verified.body.user.id);
+      expect(loggedIn.body.user.email_verified).toBe(true);
     });
   });
 

@@ -42,11 +42,11 @@ export async function createSession(
 export async function createEmailToken(
   db: Queryable,
   userId: string,
-  purpose: 'verify' | 'reset',
+  purpose: 'reset',
   ttlSeconds: number,
   now: Date,
 ): Promise<string> {
-  const raw = generateToken(purpose === 'verify' ? 'orv_' : 'orp_');
+  const raw = generateToken('orp_');
   const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
   await db.query(
     `INSERT INTO email_tokens (user_id, purpose, token_hash, expires_at, created_at)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  codeFromMail,
   createClock,
   createCompany,
   lastMailTo,
@@ -76,41 +77,31 @@ describe('wave-1 contract additions', () => {
     );
   });
 
-  it('emails APP_URL links and resends verification tokens while invalidating old ones', async () => {
+  it('emails link-free OTP codes and keeps APP_URL links for password reset', async () => {
     await withServer(
       async (server) => {
-        const user = await registerUser(server, 'link@example.com');
-        const mail = lastMailTo(server, user.email);
-        const originalToken = tokenFromMail(mail);
-        expect(mail.text).toContain(`https://jobs.example/verify-email?token=${originalToken}`);
-        expect(mail.text).toMatch(/token: (\S+)/i);
+        const registered = await server.request('POST', '/v1/auth/register', {
+          body: { email: 'link@example.com', password: 'password123' },
+        });
+        expect(registered.status).toBe(202);
+        const mail = lastMailTo(server, 'link@example.com');
+        expect(mail.subject).toBe('Verify your openremote email');
+        expect(mail.text).toMatch(/\b\d{6}\b/);
+        expect(mail.text).toMatch(/expires in 10 minutes/i);
+        expect(mail.text).toMatch(/ignore/i);
+        expect(mail.text).not.toContain('https://jobs.example');
+        expect(mail.text).not.toContain('verify-email');
 
-        const unauthorized = await server.request('POST', '/v1/auth/verify-email/resend');
-        expect(unauthorized.status).toBe(401);
-
-        const resent = await server.request('POST', '/v1/auth/verify-email/resend', { token: user.token });
-        expect(resent.status).toBe(202);
-        expect(resent.body).toEqual({ accepted: true });
-        const freshMail = lastMailTo(server, user.email);
-        const freshToken = tokenFromMail(freshMail);
-        expect(freshToken).not.toBe(originalToken);
-        expect(freshMail.text).toContain(`https://jobs.example/verify-email?token=${freshToken}`);
-
-        const old = await server.request('POST', '/v1/auth/verify-email', { body: { token: originalToken } });
-        expect(old.status).toBe(400);
-        const fresh = await server.request('POST', '/v1/auth/verify-email', { body: { token: freshToken } });
-        expect(fresh.status).toBe(200);
-
-        const mailCount = server.mailer.outbox.length;
-        const again = await server.request('POST', '/v1/auth/verify-email/resend', { token: user.token });
-        expect(again.status).toBe(202);
-        expect(server.mailer.outbox.length).toBe(mailCount);
+        const verified = await server.request('POST', '/v1/auth/otp/verify', {
+          body: { challenge_token: registered.body.challenge_token, code: codeFromMail(mail) },
+        });
+        expect(verified.status).toBe(200);
 
         const resetRequest = await server.request('POST', '/v1/auth/password-reset/request', {
-          body: { email: user.email },
+          body: { email: 'link@example.com' },
         });
         expect(resetRequest.status).toBe(202);
-        const resetMail = lastMailTo(server, user.email);
+        const resetMail = lastMailTo(server, 'link@example.com');
         const resetToken = tokenFromMail(resetMail);
         expect(resetMail.text).toContain(`https://jobs.example/reset-password?token=${resetToken}`);
       },

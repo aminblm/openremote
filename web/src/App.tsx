@@ -15,8 +15,8 @@ import {
   LoginPage,
   RegisterPage,
   ResetPasswordPage,
-  VerifyEmailPage,
 } from './pages/AuthPages';
+import { VerifyOtpPage } from './pages/VerifyOtpPage';
 import { ConsolePage } from './pages/console/ConsolePage';
 import { ConsoleLayout } from './pages/console/ConsoleLayout';
 import { ConsoleJobsPage } from './pages/console/ConsoleJobsPage';
@@ -82,7 +82,7 @@ export function AppRoutes() {
         <Route path="register" element={<RegisterPage />} />
         <Route path="forgot-password" element={<ForgotPasswordPage />} />
         <Route path="reset-password" element={<ResetPasswordPage />} />
-        <Route path="verify-email" element={<VerifyEmailPage />} />
+        <Route path="verify-otp" element={<VerifyOtpPage />} />
 
         <Route
           path="console"

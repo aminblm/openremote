@@ -1,15 +1,67 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, clearTokens, hasRefreshToken, refreshAccessToken, setTokens, subscribeAuth } from './api/client';
-import type { AuthResponse, User } from './api/types';
+import type { AuthResponse, OtpChallenge, User } from './api/types';
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
+
+export type OtpPurpose = 'signup' | 'login';
+
+export interface PendingOtp {
+  challenge_token: string;
+  email: string;
+  purpose: OtpPurpose;
+  return_to: string;
+  expires_at: string;
+  last_sent_at: number;
+}
+
+export const OTP_RESEND_COOLDOWN_MS = 60_000;
+const OTP_STORAGE_KEY = 'openremote.otp_challenge';
+
+export function readPendingOtp(): PendingOtp | null {
+  try {
+    const raw = sessionStorage.getItem(OTP_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingOtp>;
+    if (
+      typeof parsed.challenge_token !== 'string' ||
+      typeof parsed.email !== 'string' ||
+      (parsed.purpose !== 'signup' && parsed.purpose !== 'login') ||
+      typeof parsed.return_to !== 'string' ||
+      typeof parsed.expires_at !== 'string' ||
+      typeof parsed.last_sent_at !== 'number'
+    ) {
+      return null;
+    }
+    return parsed as PendingOtp;
+  } catch {
+    return null;
+  }
+}
+
+export function writePendingOtp(pending: PendingOtp): void {
+  try {
+    sessionStorage.setItem(OTP_STORAGE_KEY, JSON.stringify(pending));
+  } catch {
+    // Storage may be unavailable in private modes.
+  }
+}
+
+export function clearPendingOtp(): void {
+  try {
+    sessionStorage.removeItem(OTP_STORAGE_KEY);
+  } catch {
+    // Storage may be unavailable in private modes.
+  }
+}
 
 interface AuthContextValue {
   user: User | null;
   status: AuthStatus;
-  login: (email: string, password: string) => Promise<User>;
-  register: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string) => Promise<OtpChallenge>;
+  register: (email: string, password: string) => Promise<OtpChallenge>;
+  verifyOtp: (challengeToken: string, code: string) => Promise<User>;
   logout: () => Promise<void>;
   /** Leave the current (possibly protected) page, then clear the local session once there. */
   endSession: (target?: string) => void;
@@ -91,26 +143,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const login = useCallback(async (email: string, password: string) => {
-    const res = await api<AuthResponse>('/v1/auth/login', {
+    return api<OtpChallenge>('/v1/auth/login', {
       method: 'POST',
       body: { email, password },
       token: null,
     });
-    setTokens(res.tokens);
-    setUser(res.user);
-    setStatus('authenticated');
-    return res.user;
   }, []);
 
   const register = useCallback(async (email: string, password: string) => {
-    const res = await api<AuthResponse>('/v1/auth/register', {
+    return api<OtpChallenge>('/v1/auth/register', {
       method: 'POST',
       body: { email, password },
+      token: null,
+    });
+  }, []);
+
+  const verifyOtp = useCallback(async (challengeToken: string, code: string) => {
+    const res = await api<AuthResponse>('/v1/auth/otp/verify', {
+      method: 'POST',
+      body: { challenge_token: challengeToken, code },
       token: null,
     });
     setTokens(res.tokens);
     setUser(res.user);
     setStatus('authenticated');
+    clearPendingOtp();
     return res.user;
   }, []);
 
@@ -125,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, status, login, register, logout, endSession, refreshUser, setUser }}
+      value={{ user, status, login, register, verifyOtp, logout, endSession, refreshUser, setUser }}
     >
       {children}
     </AuthContext.Provider>

@@ -128,7 +128,7 @@ export function createApp(deps: AppDeps): express.Express {
       ) {
         return next();
       }
-      if (pathname === '/verify-email' || pathname === '/reset-password') {
+      if (pathname === '/reset-password') {
         res.setHeader('Referrer-Policy', 'no-referrer');
       }
       res.sendFile(indexFile);

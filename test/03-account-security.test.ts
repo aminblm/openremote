@@ -1,40 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createClock, lastMailTo, registerUser, tokenFromMail, withServer } from './harness.js';
+import { codeFromMail, createClock, lastMailTo, registerUser, tokenFromMail, withServer } from './harness.js';
 
 describe('account security', () => {
-  it('emails a verification token on signup and verifies without blocking use', async () => {
-    const clock = createClock();
-    await withServer(
-      async (server) => {
-        const user = await registerUser(server, 'verify@example.com');
-        // Account is usable before verification.
-        expect((await server.request('GET', '/v1/me', { token: user.token })).body.email_verified).toBe(false);
-        expect((await server.request('POST', '/v1/companies', { token: user.token, body: { name: 'Early Co' } })).status).toBe(201);
-
-        const mail = lastMailTo(server, user.email);
-        expect(mail.subject.toLowerCase()).toContain('verify');
-        const token = tokenFromMail(mail);
-
-        const verified = await server.request('POST', '/v1/auth/verify-email', { body: { token } });
-        expect(verified.status).toBe(200);
-        expect(verified.body.verified).toBe(true);
-        expect((await server.request('GET', '/v1/me', { token: user.token })).body.email_verified).toBe(true);
-
-        // Single use.
-        const reused = await server.request('POST', '/v1/auth/verify-email', { body: { token } });
-        expect(reused.status).toBe(400);
-
-        // Expired tokens are rejected.
-        const late = await registerUser(server, 'late@example.com');
-        const lateToken = tokenFromMail(lastMailTo(server, late.email));
-        clock.advance(25 * 60 * 60 * 1000);
-        const expired = await server.request('POST', '/v1/auth/verify-email', { body: { token: lateToken } });
-        expect(expired.status).toBe(400);
-      },
-      { clock },
-    );
-  });
-
   it('resets a password via an emailed token', async () => {
     await withServer(async (server) => {
       const user = await registerUser(server, 'reset@example.com', 'oldpassword1');
@@ -63,10 +30,18 @@ describe('account security', () => {
         (await server.request('POST', '/v1/auth/login', { body: { email: user.email, password: 'oldpassword1' } }))
           .status,
       ).toBe(401);
-      expect(
-        (await server.request('POST', '/v1/auth/login', { body: { email: user.email, password: 'newpassword2' } }))
-          .status,
-      ).toBe(200);
+      const relogin = await server.request('POST', '/v1/auth/login', {
+        body: { email: user.email, password: 'newpassword2' },
+      });
+      expect(relogin.status).toBe(202);
+      const verified = await server.request('POST', '/v1/auth/otp/verify', {
+        body: {
+          challenge_token: relogin.body.challenge_token,
+          code: codeFromMail(lastMailTo(server, user.email)),
+        },
+      });
+      expect(verified.status).toBe(200);
+      expect(verified.body.tokens.access_token).toBeTruthy();
 
       const reused = await server.request('POST', '/v1/auth/password-reset/confirm', {
         body: { token, new_password: 'anotherpass3' },

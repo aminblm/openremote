@@ -32,4 +32,12 @@ export const notFound = (detail = 'Resource not found') => new HttpError(404, 'N
 export const conflict = (detail: string) => new HttpError(409, 'Conflict', detail);
 export const unprocessable = (errors: FieldError[], detail = 'Request validation failed') =>
   new HttpError(422, 'Validation Failed', detail, errors);
-export const tooManyRequests = () => new HttpError(429, 'Too Many Requests', 'Rate limit exceeded');
+export const tooManyRequests = (detail = 'Rate limit exceeded', retryAfterSeconds?: number) => {
+  const error = new HttpError(429, 'Too Many Requests', detail);
+  if (retryAfterSeconds !== undefined) {
+    (error as HttpError & { retryAfter?: string }).retryAfter = String(retryAfterSeconds);
+  }
+  return error;
+};
+export const serviceUnavailable = (detail = 'Service temporarily unavailable') =>
+  new HttpError(503, 'Service Unavailable', detail);

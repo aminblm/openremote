@@ -24,6 +24,17 @@ export interface AuthResponse {
   tokens: AuthTokens;
 }
 
+export interface OtpChallenge {
+  otp_required: boolean;
+  challenge_token: string;
+  expires_at: string;
+}
+
+export interface OtpResendResponse {
+  accepted: boolean;
+  expires_at: string;
+}
+
 export interface Pagination {
   total: number;
   limit: number;

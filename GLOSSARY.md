@@ -6,6 +6,10 @@ The shared language of openremote. Terms here are canonical; code, API contracts
 
 An authenticated person account. A User can save Jobs and belong to Companies. Any User can browse and search Jobs without an account; the term User always refers to the account, anonymous visitors are "seekers" in prose only.
 
+## OTP (one-time code)
+
+A six-digit numeric code emailed to complete a signup or a new password sign-in. A code belongs to a single-purpose challenge and expires after `OTP_TTL_SECONDS` (default 10 minutes); five wrong codes invalidate the challenge. A resend after the `OTP_RESEND_COOLDOWN_SECONDS` cooldown (default 60 seconds) keeps the same challenge token but replaces the code, resets expiry and attempts, and invalidates the previous code. A mail delivery failure leaves no usable challenge. An OTP is not a session or API token: existing sessions, refresh tokens, personal API tokens and password reset links do not require an OTP. "OTP" and "one-time code" are used interchangeably in code and documentation.
+
 ## Company
 
 An employer entity that owns Jobs. A Company has a name, an optional website and logo, and one or more members. A Job cannot exist without its Company.

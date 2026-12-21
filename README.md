@@ -9,7 +9,7 @@ An open-source, self-hostable job board for **remote jobs**: a documented REST A
 - **Docs UI:** `/docs` (toggle with `DOCS_ENABLED=false`), contract served at `/v1/openapi.json`
 - **Domain language:** [`GLOSSARY.md`](./GLOSSARY.md)
 - **Specs:** [`docs/specs/v2.md`](./docs/specs/v2.md) (current) · [`docs/specs/v1.md`](./docs/specs/v1.md) (historical baseline)
-- **Decisions:** [`docs/adr/`](./docs/adr) (see ADR 0003 for the web app, ADR 0004 for applications and Candidate profiles)
+- **Decisions:** [`docs/adr/`](./docs/adr) (see ADR 0003 for the web app, ADR 0004 for applications and Candidate profiles, ADR 0005 for mandatory email OTP on signup and login)
 - **License:** MIT
 
 ## Quick start (Docker)
@@ -112,7 +112,8 @@ All configuration is via environment variables.
 | `DOCS_ENABLED` | `true` | Serve the `/docs` page |
 | `ACCESS_TOKEN_TTL_SECONDS` | `900` | Access token lifetime |
 | `REFRESH_TOKEN_TTL_SECONDS` | `2592000` | Refresh token lifetime (30 days) |
-| `VERIFY_TOKEN_TTL_SECONDS` | `86400` | Email verification token lifetime |
+| `OTP_TTL_SECONDS` | `600` | Emailed signup and sign-in 6-digit code lifetime |
+| `OTP_RESEND_COOLDOWN_SECONDS` | `60` | Per-email and purpose cooldown before another code can be sent |
 | `RESET_TOKEN_TTL_SECONDS` | `3600` | Password reset token lifetime |
 | `DEFAULT_JOB_TTL_DAYS` | `30` | Default expiry set when a Job is published |
 | `APP_URL` | `http://localhost:3000` | Public origin for mail links and RSS feed links (trailing slash stripped) |
@@ -142,7 +143,7 @@ Base path `/v1`. All IDs are UUIDs; errors are RFC 9457 `application/problem+jso
 
 | Area | Endpoints |
 | --- | --- |
-| Auth | `POST /v1/auth/register`, `/login`, `/refresh`, `/logout`, `/verify-email`, `/verify-email/resend`, `/password-reset/request`, `/password-reset/confirm` |
+| Auth | `POST /v1/auth/register`, `/login`, `/otp/verify`, `/otp/resend`, `/refresh`, `/logout`, `/password-reset/request`, `/password-reset/confirm` |
 | Me | `GET /v1/me`, `DELETE /v1/me` (password confirmation; anonymizes, removes Candidate profile and own Applications), `GET /v1/me/companies`, `GET/PUT /v1/me/candidate-profile`, `GET /v1/me/applications`, `GET/POST /v1/me/api-tokens`, `DELETE /v1/me/api-tokens/{id}` |
 | Saved jobs | `GET /v1/me/saved-jobs`, `PUT/DELETE /v1/me/saved-jobs/{jobId}` |
 | Directory | `GET /v1/companies` (public directory: `q`, `sort=jobs|name`, `limit`, `offset`), `POST /v1/companies`, `GET/PATCH/DELETE /v1/companies/{id}`, `GET /v1/companies/{id}/jobs`, `GET /v1/companies/{id}/manage/jobs`, `GET /v1/companies/{id}/analytics` |
@@ -151,6 +152,8 @@ Base path `/v1`. All IDs are UUIDs; errors are RFC 9457 `application/problem+jso
 | Applications | `POST /v1/jobs/{id}/applications`, `GET /v1/jobs/{id}/applications`, `GET/PATCH /v1/applications/{id}`, `POST /v1/applications/{id}/withdraw` |
 | Reports | `POST /v1/jobs/{id}/reports` |
 | Admin | `GET /v1/admin/reports`, `PATCH /v1/admin/reports/{id}`, `POST /v1/admin/jobs/{id}/hide`, `/restore`, `GET /v1/admin/users`, `POST /v1/admin/users/{id}/suspend`, `/unsuspend` |
+
+Auth signup and every new password sign-in return `202 { otp_required, challenge_token, expires_at }` and issue no tokens until the 6-digit code emailed to the address is submitted to `/v1/auth/otp/verify`. Existing sessions, refresh tokens, personal API tokens and password reset links do not require a new code. OTP delivery failures return `503` and resends before the cooldown return `429` with `Retry-After`.
 
 ### Jobs at a glance
 
@@ -172,7 +175,7 @@ npm run test:web  # web page tests (Vitest + Testing Library + MSW)
 
 Backend tests drive the real HTTP API over a PostgreSQL wire-protocol connection and validate every JSON response against `openapi.yaml`. By default they launch an embedded PGlite (PostgreSQL compiled to WebAssembly) exposed through `@electric-sql/pglite-socket`, so no Docker or native PostgreSQL install is required. To use an existing PostgreSQL instead, set `TEST_DATABASE_URL` to a disposable database. Test files run sequentially and truncate all tables before each test.
 
-Web tests render the real route table in jsdom and intercept every request with MSW; they cover public discovery and Job detail (including beacons and reporting), the company directory, auth and account flows, Candidate profiles and Applications, the company console (Jobs, members, applicants, analytics), and Admin moderation and user management.
+Web tests render the real route table in jsdom and intercept every request with MSW; they cover public discovery and Job detail (including beacons and reporting), the company directory, auth flows (including the emailed OTP challenge) and account, Candidate profiles and Applications, the company console (Jobs, members, applicants, analytics), and Admin moderation and user management.
 
 ## CI and dependency updates
 

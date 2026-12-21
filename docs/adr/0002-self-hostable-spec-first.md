@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded in part by [0003](0003-same-origin-spa-web-frontend.md) (the API-only product surface); the self-hostable, spec-first, injected-side-effect decisions remain in force.
+Superseded in part by [0003](0003-same-origin-spa-web-frontend.md) (the API-only product surface) and [0005](0005-email-otp-signup-login.md) (non-blocking email verification); the self-hostable, spec-first, injected-side-effect decisions remain in force.
 
 ## Context
 
@@ -19,5 +19,5 @@ Superseded in part by [0003](0003-same-origin-spa-web-frontend.md) (the API-only
 ## Consequences
 
 - Tests exercise the real HTTP server against a real PostgreSQL database; there is one behavioral seam.
-- Email verification is non-blocking (accounts are usable immediately) and alerts are deferred.
+- Email verification is non-blocking (accounts are usable immediately) and alerts are deferred. (Superseded for signup and login by [0005](0005-email-otp-signup-login.md): email OTP verification is mandatory before a new account or session is issued; password reset stays non-blocking.)
 - Search is good enough for v1 via PostgreSQL full-text search; a dedicated search engine can be introduced behind the same API later without contract changes.

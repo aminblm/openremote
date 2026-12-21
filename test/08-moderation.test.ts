@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createCompany, createJob, makeAdmin, registerUser, withServer } from './harness.js';
+import { createCompany, createJob, loginUser, makeAdmin, registerUser, withServer } from './harness.js';
 
 const MISSING = '00000000-0000-4000-8000-000000000000';
 
@@ -60,7 +60,8 @@ describe('reports and admin moderation', () => {
       async (server) => {
         const user = await registerUser(server, 'not-admin@example.com');
         // Founder was promoted at startup.
-        expect((await server.request('GET', '/v1/me', { token: (await server.request('POST', '/v1/auth/login', { body: { email: adminEmail, password: 'password123' } })).body.tokens.access_token })).body.is_admin).toBe(true);
+        const adminLogin = await loginUser(server, adminEmail);
+        expect((await server.request('GET', '/v1/me', { token: adminLogin.token })).body.is_admin).toBe(true);
 
         expect((await server.request('GET', '/v1/admin/reports')).status).toBe(401);
         expect((await server.request('GET', '/v1/admin/reports', { token: user.token })).status).toBe(403);
@@ -236,10 +237,8 @@ describe('reports and admin moderation', () => {
       expect((await server.request('GET', '/v1/jobs')).body.pagination.total).toBe(2);
       // Old tokens stay dead; the user signs in again.
       expect((await server.request('GET', '/v1/me', { token: owner.token })).status).toBe(401);
-      const relogin = await server.request('POST', '/v1/auth/login', {
-        body: { email: owner.email, password: 'password123' },
-      });
-      expect(relogin.status).toBe(200);
+      const relogin = await loginUser(server, owner.email);
+      expect((await server.request('GET', '/v1/me', { token: relogin.token })).status).toBe(200);
     });
   });
 });

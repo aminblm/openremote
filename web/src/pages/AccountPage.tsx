@@ -35,8 +35,6 @@ export function AccountPage() {
   const { user, endSession } = useAuth();
   const queryClient = useQueryClient();
   const { notify } = useToast();
-  const [resent, setResent] = useState(false);
-  const [resending, setResending] = useState(false);
   const [tokenName, setTokenName] = useState('');
   const [createdToken, setCreatedToken] = useState<ApiTokenCreated | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
@@ -77,19 +75,6 @@ export function AccountPage() {
     }
   };
 
-  const resend = async () => {
-    setResending(true);
-    try {
-      await api('/v1/auth/verify-email/resend', { method: 'POST' });
-      setResent(true);
-      notify('If your email is unverified, a new link is on its way');
-    } catch (error) {
-      notify(errorMessage(error), 'error');
-    } finally {
-      setResending(false);
-    }
-  };
-
   const deleteAccount = async () => {
     setDeleteError(null);
     setDeleting(true);
@@ -119,27 +104,10 @@ export function AccountPage() {
             <dd className="font-medium text-slate-900">{user.email}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">Email status</dt>
-            <dd className="font-medium text-slate-900">
-              {user.email_verified ? 'Verified' : 'Not verified'}
-            </dd>
-          </div>
-          <div>
             <dt className="text-slate-500">Account created</dt>
             <dd className="font-medium text-slate-900">{formatDate(user.created_at)}</dd>
           </div>
         </dl>
-        {!user.email_verified && (
-          <div className="mt-4">
-            {resent ? (
-              <Alert tone="success">Verification email sent. Check your inbox for the new link.</Alert>
-            ) : (
-              <Button variant="secondary" onClick={() => void resend()} loading={resending}>
-                Resend verification email
-              </Button>
-            )}
-          </div>
-        )}
         <p className="mt-4 text-sm text-slate-600">
           <Link to="/account/profile">Edit candidate profile</Link> ·{' '}
           <Link to="/account/applications">My applications</Link>

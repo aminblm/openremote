@@ -41,6 +41,14 @@ export const adminUser: User = {
   created_at: '2026-01-01T12:00:00.000Z',
 };
 
+export function otpChallenge(token = 'challenge-token') {
+  return {
+    otp_required: true,
+    challenge_token: token,
+    expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+  };
+}
+
 export function authResponse(user: User = baseUser) {
   return {
     user,
