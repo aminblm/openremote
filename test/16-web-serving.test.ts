@@ -37,10 +37,10 @@ describe('SPA static serving', () => {
         expect(missingAsset.status).toBe(404);
         expect(missingAsset.headers.get('content-type')).toContain('application/problem+json');
 
-        const verify = await server.request('GET', '/verify-email?token=abc');
-        expect(verify.status).toBe(200);
-        expect(verify.headers.get('referrer-policy')).toBe('no-referrer');
-        expect(verify.text).toContain('SPA SHELL');
+        const verifyOtpPage = await server.request('GET', '/verify-otp');
+        expect(verifyOtpPage.status).toBe(200);
+        expect(verifyOtpPage.headers.get('referrer-policy')).toBeNull();
+        expect(verifyOtpPage.text).toContain('SPA SHELL');
 
         const reset = await server.request('GET', '/reset-password?token=abc');
         expect(reset.status).toBe(200);

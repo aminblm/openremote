@@ -51,6 +51,7 @@ afterEach(() => {
   server.resetHandlers();
   clearTokens();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 afterAll(() => {

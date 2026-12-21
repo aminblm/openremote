@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api/client';
-import { useAuth } from '../auth';
+import { useAuth, writePendingOtp } from '../auth';
 import { safeReturnTo } from '../lib/format';
-import { Alert, Button, Field, Input, PageHeader, Spinner } from '../components/ui';
+import { Alert, Button, Field, Input, PageHeader } from '../components/ui';
 
-function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
+export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-md">
       <PageHeader title={title} description={subtitle} />
@@ -33,8 +33,16 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
-      navigate(returnTo, { replace: true });
+      const challenge = await login(email.trim(), password);
+      writePendingOtp({
+        challenge_token: challenge.challenge_token,
+        email: email.trim().toLowerCase(),
+        purpose: 'login',
+        return_to: returnTo,
+        expires_at: challenge.expires_at,
+        last_sent_at: Date.now(),
+      });
+      navigate('/verify-otp', { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -104,8 +112,16 @@ export function RegisterPage() {
     }
     setSubmitting(true);
     try {
-      await register(email.trim(), password);
-      navigate(returnTo, { replace: true });
+      const challenge = await register(email.trim(), password);
+      writePendingOtp({
+        challenge_token: challenge.challenge_token,
+        email: email.trim().toLowerCase(),
+        purpose: 'signup',
+        return_to: returnTo,
+        expires_at: challenge.expires_at,
+        last_sent_at: Date.now(),
+      });
+      navigate('/verify-otp', { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -274,53 +290,3 @@ export function ResetPasswordPage() {
   );
 }
 
-export function VerifyEmailPage() {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') ?? '';
-  const { user, refreshUser } = useAuth();
-  const [state, setState] = useState<'loading' | 'success' | 'error'>(token ? 'loading' : 'error');
-  const [message, setMessage] = useState(token ? '' : 'No verification token was provided.');
-  const started = useRef(false);
-
-  useEffect(() => {
-    if (!token || started.current) {
-      if (!token) {
-        setState('error');
-        setMessage('No verification token was provided.');
-      }
-      return;
-    }
-    started.current = true;
-    api('/v1/auth/verify-email', { method: 'POST', body: { token }, token: null })
-      .then(async () => {
-        setState('success');
-        if (user) await refreshUser();
-      })
-      .catch((error) => {
-        setState('error');
-        setMessage(errorMessage(error));
-      });
-  }, [token, user, refreshUser]);
-
-  return (
-    <AuthShell title="Verify email">
-      {state === 'loading' && <Spinner label="Verifying your email" />}
-      {state === 'success' && (
-        <div className="space-y-4">
-          <Alert tone="success">Your email address has been verified. Thank you!</Alert>
-          <Link to={user ? '/account' : '/login'} className="text-sm font-medium text-emerald-700">
-            {user ? 'Go to your account' : 'Sign in'}
-          </Link>
-        </div>
-      )}
-      {state === 'error' && (
-        <div className="space-y-4">
-          <Alert>{message || 'This verification link is invalid or has expired.'}</Alert>
-          <p className="text-sm text-slate-600">
-            Sign in and request a new verification email from your <Link to="/account">account page</Link>.
-          </p>
-        </div>
-      )}
-    </AuthShell>
-  );
-}

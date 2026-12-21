@@ -121,10 +121,9 @@ export function errorHandler(ctx: AppContext): (err: unknown, req: Request, res:
   return (err, _req, res, _next) => {
     if (res.headersSent) return;
     if (err instanceof HttpError) {
-      const headers: Record<string, string> = {};
       if (err.status === 429) {
         const retry = (err as HttpError & { retryAfter?: string }).retryAfter;
-        if (retry) headers['Retry-After'] = retry;
+        if (retry) res.setHeader('Retry-After', retry);
       }
       res.status(err.status).type('application/problem+json').json(err.toProblem());
       return;

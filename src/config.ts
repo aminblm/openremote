@@ -13,7 +13,8 @@ export interface Config {
   databaseUrl: string;
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
-  verifyTokenTtlSeconds: number;
+  otpTtlSeconds: number;
+  otpResendCooldownSeconds: number;
   resetTokenTtlSeconds: number;
   defaultJobTtlDays: number;
   docsEnabled: boolean;
@@ -25,6 +26,7 @@ export interface Config {
   appUrl: string;
   webDist: string;
   featuredJobTtlDays: number;
+  populateSourceUrl: string;
   analyticsSecret?: string;
 }
 
@@ -55,7 +57,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/openremote',
     accessTokenTtlSeconds: intEnv(env, 'ACCESS_TOKEN_TTL_SECONDS', 900),
     refreshTokenTtlSeconds: intEnv(env, 'REFRESH_TOKEN_TTL_SECONDS', 60 * 60 * 24 * 30),
-    verifyTokenTtlSeconds: intEnv(env, 'VERIFY_TOKEN_TTL_SECONDS', 60 * 60 * 24),
+    otpTtlSeconds: intEnv(env, 'OTP_TTL_SECONDS', 600),
+    otpResendCooldownSeconds: intEnv(env, 'OTP_RESEND_COOLDOWN_SECONDS', 60),
     resetTokenTtlSeconds: intEnv(env, 'RESET_TOKEN_TTL_SECONDS', 60 * 60),
     defaultJobTtlDays: intEnv(env, 'DEFAULT_JOB_TTL_DAYS', 30),
     docsEnabled: boolEnv(env, 'DOCS_ENABLED', true),
@@ -72,6 +75,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     appUrl,
     webDist: env.WEB_DIST && env.WEB_DIST.trim() !== '' ? env.WEB_DIST.trim() : fileURLToPath(new URL('../web/dist', import.meta.url)),
     featuredJobTtlDays,
+    populateSourceUrl:
+      env.POPULATE_SOURCE_URL && env.POPULATE_SOURCE_URL.trim() !== ''
+        ? env.POPULATE_SOURCE_URL.trim()
+        : 'https://remotive.com/api/remote-jobs?category=software-dev',
     analyticsSecret: env.ANALYTICS_SECRET && env.ANALYTICS_SECRET !== '' ? env.ANALYTICS_SECRET : undefined,
   };
 }

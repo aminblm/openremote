@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createClock, createCompany, createJob, registerUser, withServer } from './harness.js';
+import { createClock, createCompany, createJob, loginUser, registerUser, withServer } from './harness.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -266,13 +266,7 @@ describe('job lifecycle', () => {
         ).toEqual([]);
 
         // Access tokens are short-lived; sign in again after the clock jump.
-        const relogin = async () => {
-          const res = await server.request('POST', '/v1/auth/login', {
-            body: { email: owner.email, password: owner.password },
-          });
-          expect(res.status).toBe(200);
-          return res.body.tokens.access_token as string;
-        };
+        const relogin = async () => (await loginUser(server, owner.email, owner.password)).token;
 
         // Extending expiry into the future revives it.
         const future = new Date(clock().getTime() + 10 * DAY_MS).toISOString();

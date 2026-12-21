@@ -126,7 +126,11 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   const bearer = token === undefined ? accessToken : token;
   if (bearer) headers.authorization = `Bearer ${bearer}`;
 
-  const isAuthPath = path.startsWith('/v1/auth/login') || path.startsWith('/v1/auth/refresh') || path.startsWith('/v1/auth/register');
+  const isAuthPath =
+    path.startsWith('/v1/auth/login') ||
+    path.startsWith('/v1/auth/refresh') ||
+    path.startsWith('/v1/auth/register') ||
+    path.startsWith('/v1/auth/otp/');
   const doFetch = () =>
     fetch(path, {
       method,

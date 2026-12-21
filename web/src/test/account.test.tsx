@@ -14,23 +14,15 @@ import {
 import { renderApp } from './utils';
 
 describe('account', () => {
-  it('resends verification email for unverified users', async () => {
+  it('does not show email verification controls for an unverified legacy user', async () => {
     const unverified = { ...baseUser, email_verified: false };
-    const authHeaders: Array<string | null> = [];
-    server.use(
-      http.post(api('/v1/auth/verify-email/resend'), ({ request }) => {
-        authHeaders.push(request.headers.get('authorization'));
-        return HttpResponse.json({ accepted: true }, { status: 202 });
-      }),
-    );
-    const user = userEvent.setup();
     renderApp('/account', unverified);
 
     expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument();
-    expect(await screen.findByText('Not verified')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Resend verification email' }));
-    expect(await screen.findByText(/Verification email sent/)).toBeInTheDocument();
-    expect(authHeaders).toEqual(['Bearer access-token']);
+    expect(screen.getAllByText('ada@example.com').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Not verified')).not.toBeInTheDocument();
+    expect(screen.queryByText('Verified')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Resend verification/ })).not.toBeInTheDocument();
   });
 
   it('creates and revokes personal API tokens', async () => {
