@@ -52,6 +52,13 @@ describe('static index.html', () => {
     expect(indieTool.getAttribute('alt')).toBe('Featured on IndieTool');
     expect(indieTool.getAttribute('width')).toBe('236');
     expect(indieTool.getAttribute('height')).toBe('54');
+
+    const fazier = badge(doc, 'https://fazier.com/launches/openremote.boulouma.com');
+    expect(fazier.getAttribute('src')).toBe(
+      'https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=featured&theme=dark',
+    );
+    expect(fazier.getAttribute('alt')).toBe('Fazier badge');
+    expect(fazier.getAttribute('width')).toBe('250');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
