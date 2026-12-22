@@ -1,6 +1,21 @@
 # openremote
 
+> Remote jobs from companies that hire remotely: an open-source, self-hostable job board with a documented REST API and a web app.
+
 [![CI](https://github.com/aminblm/openremote/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aminblm/openremote/actions/workflows/ci.yml)
+[![Featured on LaunchIt](https://launchit.fast/img/launching.svg)](https://launchit.fast)
+[![Featured on Twelve Tools](https://twelve.tools/badge2-dark.svg)](https://twelve.tools)
+[![Featured on SaaSCity](https://saascity.io/badges/featured-dark.svg)](https://saascity.io)
+[![Openremote - remote jobs from companies that hire remotely | Product Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1376874&theme=dark&t=1797959486329)](https://www.producthunt.com/products/openremote)
+[![Featured on IndieTool](https://www.indietool.io/badge.svg)](https://www.indietool.io)
+[![Fazier badge](https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=featured&theme=dark)](https://fazier.com/launches/openremote.boulouma.com)
+[![Listed on Turbo0](https://img.turbo0.com/badge-listed-light.svg)](https://turbo0.com/item/openremote)
+[![Openremote on PeerPush](https://peerpush.com/p/openremote/badge.png)](https://peerpush.com/p/openremote)
+[![openremote - Featured on Smol Launch](https://smollaunch.com/badges/featured.svg)](https://smollaunch.com)
+[![Launched on StartupBase](https://statics.startupbase.io/site/badges/launched-on-sb.svg)](https://startupbase.io/products/openremote)
+[![OpenHunts Club Member](https://cdn.openhunts.com/badges/club.webp)](https://openhunts.com)
+[![Featured on TinyShelf](https://www.tinyshelf.co/badge/tinyshelf-badge-dark-f4d1216a.svg)](https://www.tinyshelf.co/?ref=openremote.boulouma.com)
+[![openremote - Featured on Startup Fame](https://startupfa.me/badges/featured-badge-small.webp)](https://startupfa.me/s/openremote?utm_source=openremote.boulouma.com)
 
 An open-source, self-hostable job board for **remote jobs**: a documented REST API plus a same-origin web app. Companies publish remote-eligible Jobs, manage members and applicants, and read first-party analytics; job seekers search and filter Jobs, save them, keep a Candidate profile, and apply either on openremote or through each Job's external Apply target; Admins moderate Reports and Users.
 
@@ -11,6 +26,57 @@ An open-source, self-hostable job board for **remote jobs**: a documented REST A
 - **Specs:** [`docs/specs/v2.md`](./docs/specs/v2.md) (current) · [`docs/specs/v1.md`](./docs/specs/v1.md) (historical baseline)
 - **Decisions:** [`docs/adr/`](./docs/adr) (see ADR 0003 for the web app, ADR 0004 for applications and Candidate profiles, ADR 0005 for mandatory email OTP on signup and login)
 - **License:** MIT
+
+## Product data
+
+| Field | Value |
+| --- | --- |
+| Product | openremote |
+| Website | https://openremote.boulouma.com |
+| Repository | https://github.com/aminblm/openremote |
+| API base | https://openremote.boulouma.com/v1 |
+| API docs | https://openremote.boulouma.com/docs |
+| Contract | [`openapi.yaml`](./openapi.yaml) |
+| RSS feed | https://openremote.boulouma.com/v1/jobs/feed |
+| License | MIT |
+| Pricing | Free (open source, self-hostable) |
+| Categories | Remote jobs · Job board · Hiring · Applicant tracking · Developer tools · Open source |
+| Stack | Node.js · Express · TypeScript · PostgreSQL · React · Vite · Tailwind CSS |
+| Launch pages | [Product Hunt](https://www.producthunt.com/products/openremote) · [Launch Llama](https://tools.launchllama.co/products/remote-jobs) |
+
+## What is openremote?
+
+openremote is a free, open-source, self-hostable **remote job board**. Companies publish remote-eligible jobs (fully remote or hybrid) with salary, location restrictions and tags; job seekers search and filter them, save jobs, keep a Candidate profile and apply in-platform. It is built as a documented REST API (OpenAPI 3.1) with a same-origin React web app, so it works as a hosted job board or as the backend for your own client.
+
+**Who it is for:** remote-first companies that are hiring, and developers building job boards, applicant tracking or remote-work products who want a ready API instead of a closed SaaS.
+
+### Features
+
+- Remote-only job discovery: full-text search, filters (remote type, employment type, tags, minimum salary, location restriction), and relevance or newest sorting
+- RSS 2.0 job feed
+- Company directory, company console, memberships and ownership transfer
+- Applications with Candidate profiles and statuses (submitted, withdrawn, rejected, hired)
+- Saved jobs, job reports, and Admin moderation
+- First-party, cookie-free analytics (views, apply clicks, applications)
+- Email OTP signup/sign-in, access and refresh tokens, personal API tokens
+- Admin-only `POST /v1/populate` importer for upstream feeds (Remotive, Lever, Greenhouse, Ashby, Himalayas, RemoteOK, Jobicy, Arbeitnow, Working Nomads, WeWorkRemotely, Workable)
+- Self-hosting with Docker Compose or plain Node.js + PostgreSQL
+
+### FAQ
+
+**Is openremote free?** Yes. It is MIT-licensed and free to use, self-host and modify.
+
+**Can I self-host openremote?** Yes. Run `docker compose up --build`, or use Node.js 20+ with PostgreSQL 14+.
+
+**Does openremote have an API?** Yes, a documented REST API under `/v1`; the OpenAPI contract is served at `/v1/openapi.json`.
+
+**What makes it different from other job boards?** It is remote-only by design (onsite jobs are rejected), open source, and exposes the same data through an API and a web app you can run yourself.
+
+**How do I post a job?** Create a Company, then publish a Job from the company console or the API.
+
+### Keywords
+
+remote jobs, remote work, work from home, job board, hiring, recruiting, applicant tracking, job search API, OpenAPI, REST API, self-hosted, open source job board, React job board, TypeScript, PostgreSQL, Express, Docker
 
 ## Quick start (Docker)
 
