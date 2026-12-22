@@ -104,6 +104,12 @@ describe('static index.html', () => {
     expect(tinyShelf?.getAttribute('alt')).toBe('Featured on TinyShelf');
     expect(tinyShelf?.getAttribute('width')).toBe('216');
     expect(tinyShelf?.getAttribute('height')).toBe('64');
+
+    const startupFame = badge(doc, 'https://startupfa.me/s/openremote?utm_source=openremote.boulouma.com');
+    expect(startupFame.getAttribute('src')).toBe('https://startupfa.me/badges/featured-badge-small.webp');
+    expect(startupFame.getAttribute('alt')).toBe('openremote - Featured on Startup Fame');
+    expect(startupFame.getAttribute('width')).toBe('224');
+    expect(startupFame.getAttribute('height')).toBe('36');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
