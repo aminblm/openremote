@@ -115,7 +115,78 @@ describe('populate endpoint', () => {
         expect(membership.rows).toEqual([{ role: 'owner' }]);
       },
       {
-        env: { POPULATE_SOURCE_URL: 'https://feed.example/jobs.json' },
+        env: { POPULATE_SOURCE_URLS: 'https://feed.example/jobs.json' },
+        fetchImpl,
+      },
+    );
+  });
+
+  it('fetches every configured source and aggregates results across them', async () => {
+    const jobsByUrl: Record<string, Record<string, unknown>[]> = {
+      'https://a.example/feed.json': [
+        sourceJob({
+          id: 1,
+          url: 'https://a.example/jobs/1',
+          title: 'Engineer One',
+          company_name: 'Alpha One',
+          publication_date: '2026-01-14T12:00:00',
+        }),
+        sourceJob({
+          id: 2,
+          url: 'https://shared.example/jobs/1',
+          title: 'Shared Job',
+          company_name: 'Shared Co',
+          publication_date: '2026-01-14T11:00:00',
+        }),
+      ],
+      'https://b.example/feed.json': [
+        sourceJob({
+          id: 3,
+          url: 'https://b.example/jobs/1',
+          title: 'Engineer Two',
+          company_name: 'alpha one',
+          publication_date: '2026-01-14T10:00:00',
+        }),
+        sourceJob({
+          id: 4,
+          url: 'https://shared.example/jobs/1',
+          title: 'Duplicate Shared Job',
+          company_name: 'Shared Co',
+          publication_date: '2026-01-14T09:00:00',
+        }),
+      ],
+    };
+    const called: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      called.push(url);
+      return jsonResponse({ jobs: jobsByUrl[url] ?? [] });
+    }) as typeof fetch;
+
+    await withServer(
+      async (server) => {
+        const admin = await registerUser(server, 'admin@example.com');
+        await makeAdmin(server, admin);
+
+        const res = await server.request('POST', '/v1/populate', { token: admin.token });
+        expect(res.status).toBe(200);
+        expect(called).toEqual(['https://a.example/feed.json', 'https://b.example/feed.json']);
+        expect(res.body).toEqual({
+          fetched: 4,
+          companies_created: 2,
+          jobs_created: 3,
+          skipped: 1,
+        });
+
+        const list = await server.request('GET', '/v1/jobs?sort=newest&limit=100');
+        expect(list.body.data.map((job: { apply_url: string }) => job.apply_url)).toEqual([
+          'https://a.example/jobs/1',
+          'https://shared.example/jobs/1',
+          'https://b.example/jobs/1',
+        ]);
+      },
+      {
+        env: { POPULATE_SOURCE_URLS: 'https://a.example/feed.json,https://b.example/feed.json' },
         fetchImpl,
       },
     );
@@ -354,6 +425,85 @@ describe('populate endpoint', () => {
         expect(jobs.rows[0].count).toBe(0);
       },
       { fetchImpl },
+    );
+  });
+
+  it('returns 503 and writes nothing when any configured source fails', async () => {
+    const goodJobs = [sourceJob({ id: 1, url: 'https://good.example/jobs/1' })];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      if (String(input) === 'https://good.example/feed.json') return jsonResponse({ jobs: goodJobs });
+      return new Response('unavailable', { status: 502 });
+    }) as typeof fetch;
+
+    await withServer(
+      async (server) => {
+        const admin = await registerUser(server, 'admin@example.com');
+        await makeAdmin(server, admin);
+
+        const res = await server.request('POST', '/v1/populate', { token: admin.token });
+        expect(res.status).toBe(503);
+        expect(res.body.status).toBe(503);
+
+        const companies = await server.pool.query('SELECT COUNT(*)::int AS count FROM companies');
+        const jobs = await server.pool.query('SELECT COUNT(*)::int AS count FROM jobs');
+        expect(companies.rows[0].count).toBe(0);
+        expect(jobs.rows[0].count).toBe(0);
+      },
+      {
+        env: {
+          POPULATE_SOURCE_URLS: 'https://good.example/feed.json,https://bad.example/feed.json',
+        },
+        fetchImpl,
+      },
+    );
+  });
+
+  it('supports ten configured sources with a combined 50 new Job cap', async () => {
+    const base = Date.parse('2026-01-14T12:00:00.000Z');
+    const urls = Array.from({ length: 10 }, (_, index) => `https://source-${index + 1}.example/feed.json`);
+    const jobsByUrl = new Map<string, Record<string, unknown>[]>();
+    urls.forEach((url, sourceIndex) => {
+      jobsByUrl.set(
+        url,
+        Array.from({ length: 6 }, (_, jobIndex) => {
+          const n = sourceIndex * 6 + jobIndex;
+          return sourceJob({
+            id: n + 1,
+            url: `https://jobs.example/${n + 1}`,
+            title: `Engineer ${n + 1}`,
+            company_name: 'Ten Source Co',
+            company_logo: '',
+            publication_date: new Date(base - n * 60_000).toISOString(),
+          });
+        }),
+      );
+    });
+    const called: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      called.push(url);
+      return jsonResponse({ jobs: jobsByUrl.get(url) ?? [] });
+    }) as typeof fetch;
+
+    await withServer(
+      async (server) => {
+        const admin = await registerUser(server, 'admin@example.com');
+        await makeAdmin(server, admin);
+
+        const res = await server.request('POST', '/v1/populate', { token: admin.token });
+        expect(res.status).toBe(200);
+        expect(called).toEqual(urls);
+        expect(res.body).toEqual({
+          fetched: 60,
+          companies_created: 1,
+          jobs_created: 50,
+          skipped: 10,
+        });
+
+        const count = await server.pool.query('SELECT COUNT(*)::int AS count FROM jobs');
+        expect(count.rows[0].count).toBe(50);
+      },
+      { env: { POPULATE_SOURCE_URLS: urls.join(',') }, fetchImpl },
     );
   });
 });

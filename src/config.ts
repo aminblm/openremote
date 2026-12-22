@@ -26,7 +26,7 @@ export interface Config {
   appUrl: string;
   webDist: string;
   featuredJobTtlDays: number;
-  populateSourceUrl: string;
+  populateSourceUrls: string[];
   analyticsSecret?: string;
 }
 
@@ -42,6 +42,32 @@ function boolEnv(env: NodeJS.ProcessEnv, key: string, fallback: boolean): boolea
   const raw = env[key];
   if (raw === undefined || raw === '') return fallback;
   return ['1', 'true', 'yes', 'on'].includes(raw.toLowerCase());
+}
+
+const DEFAULT_POPULATE_SOURCE_URL = 'https://remotive.com/api/remote-jobs?category=software-dev';
+
+function populateSourceUrls(env: NodeJS.ProcessEnv): string[] {
+  const raw = env.POPULATE_SOURCE_URLS;
+  const urls =
+    raw === undefined || raw.trim() === ''
+      ? [DEFAULT_POPULATE_SOURCE_URL]
+      : raw
+          .split(',')
+          .map((url) => url.trim())
+          .filter((url) => url.length > 0);
+  if (urls.length === 0) return [DEFAULT_POPULATE_SOURCE_URL];
+  for (const url of urls) {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new Error(`Invalid URL for POPULATE_SOURCE_URLS: ${url}`);
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`Invalid URL for POPULATE_SOURCE_URLS: ${url}`);
+    }
+  }
+  return urls;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -75,10 +101,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     appUrl,
     webDist: env.WEB_DIST && env.WEB_DIST.trim() !== '' ? env.WEB_DIST.trim() : fileURLToPath(new URL('../web/dist', import.meta.url)),
     featuredJobTtlDays,
-    populateSourceUrl:
-      env.POPULATE_SOURCE_URL && env.POPULATE_SOURCE_URL.trim() !== ''
-        ? env.POPULATE_SOURCE_URL.trim()
-        : 'https://remotive.com/api/remote-jobs?category=software-dev',
+    populateSourceUrls: populateSourceUrls(env),
     analyticsSecret: env.ANALYTICS_SECRET && env.ANALYTICS_SECRET !== '' ? env.ANALYTICS_SECRET : undefined,
   };
 }

@@ -3,7 +3,7 @@ import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
 import { serviceUnavailable } from '../errors.js';
 import { requireAdmin } from '../middleware.js';
-import { parsePopulateFeed, PopulateSourceError } from '../populate.js';
+import { parsePopulateFeed, PopulateSourceError, type ParsedPopulateFeed } from '../populate.js';
 
 const POPULATE_MAX_NEW_JOBS = 50;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -23,31 +23,42 @@ export function populateRouter(ctx: AppContext): Router {
 
   router.post('/', async (req, res) => {
     const now = ctx.now();
-    let payload: unknown;
-    try {
-      const response = await ctx.fetchImpl(config.populateSourceUrl, {
-        method: 'GET',
-        headers: { accept: 'application/json', 'user-agent': 'openremote/1.0' },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      if (!response.ok) throw new Error(`Source responded with ${response.status}`);
-      payload = await response.json();
-    } catch {
-      throw serviceUnavailable('Could not fetch jobs from source');
-    }
+    const feeds = await Promise.all(
+      config.populateSourceUrls.map(async (sourceUrl): Promise<ParsedPopulateFeed> => {
+        let payload: unknown;
+        try {
+          const response = await ctx.fetchImpl(sourceUrl, {
+            method: 'GET',
+            headers: { accept: 'application/json', 'user-agent': 'openremote/1.0' },
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          });
+          if (!response.ok) throw new Error(`Source responded with ${response.status}`);
+          payload = await response.json();
+        } catch {
+          throw serviceUnavailable('Could not fetch jobs from source');
+        }
 
-    let feed;
-    try {
-      feed = parsePopulateFeed(payload, now);
-    } catch (error) {
-      if (error instanceof PopulateSourceError) {
-        throw serviceUnavailable('Job source returned an invalid response');
-      }
-      throw error;
-    }
+        try {
+          return parsePopulateFeed(payload, now);
+        } catch (error) {
+          if (error instanceof PopulateSourceError) {
+            throw serviceUnavailable('Job source returned an invalid response');
+          }
+          throw error;
+        }
+      }),
+    );
+
+    const fetched = feeds.reduce((total, feed) => total + feed.fetched, 0);
+    const jobs = feeds
+      .flatMap((feed) => feed.jobs)
+      .sort((a, b) => {
+        const byDate = b.publishedAt.getTime() - a.publishedAt.getTime();
+        return byDate !== 0 ? byDate : a.sourceUrl.localeCompare(b.sourceUrl);
+      });
 
     const summary = await withTransaction(pool, async (client) => {
-      const urls = feed.jobs.map((job) => job.sourceUrl);
+      const urls = jobs.map((job) => job.sourceUrl);
       const existingUrlRows =
         urls.length === 0
           ? { rows: [] as Array<{ apply_url: string | null }> }
@@ -58,7 +69,7 @@ export function populateRouter(ctx: AppContext): Router {
           .filter((url): url is string => typeof url === 'string'),
       );
 
-      const companyKeys = [...new Set(feed.jobs.map((job) => job.companyName.toLowerCase()))];
+      const companyKeys = [...new Set(jobs.map((job) => job.companyName.toLowerCase()))];
       const companyRows =
         companyKeys.length === 0
           ? { rows: [] as Array<{ id: string; name: string; website: string | null; logo_url: string | null }> }
@@ -80,7 +91,7 @@ export function populateRouter(ctx: AppContext): Router {
       let companiesCreated = 0;
       let jobsCreated = 0;
 
-      for (const job of feed.jobs) {
+      for (const job of jobs) {
         if (existingUrls.has(job.sourceUrl)) continue;
         if (jobsCreated >= POPULATE_MAX_NEW_JOBS) break;
 
@@ -149,10 +160,10 @@ export function populateRouter(ctx: AppContext): Router {
       }
 
       return {
-        fetched: feed.fetched,
+        fetched,
         companies_created: companiesCreated,
         jobs_created: jobsCreated,
-        skipped: feed.fetched - jobsCreated,
+        skipped: fetched - jobsCreated,
       };
     });
 
