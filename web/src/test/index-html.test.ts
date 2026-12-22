@@ -95,6 +95,15 @@ describe('static index.html', () => {
     expect(openHunts.getAttribute('width')).toBe('486');
     expect(openHunts.getAttribute('height')).toBe('105');
     expect(openHunts.getAttribute('style')).toContain('width: 195px');
+
+    const tinyShelfLink = doc.querySelector('a[href="https://www.tinyshelf.co/?ref=openremote.boulouma.com"]');
+    expect(tinyShelfLink).not.toBeNull();
+    expect(tinyShelfLink?.getAttribute('title')).toBe('Featured on TinyShelf');
+    const tinyShelf = tinyShelfLink?.querySelector('img');
+    expect(tinyShelf?.getAttribute('src')).toBe('https://www.tinyshelf.co/badge/tinyshelf-badge-dark-f4d1216a.svg');
+    expect(tinyShelf?.getAttribute('alt')).toBe('Featured on TinyShelf');
+    expect(tinyShelf?.getAttribute('width')).toBe('216');
+    expect(tinyShelf?.getAttribute('height')).toBe('64');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
