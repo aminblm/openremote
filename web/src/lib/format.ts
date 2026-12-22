@@ -34,6 +34,10 @@ export function formatRelativeDate(value: string | null | undefined, now: Date =
   return future ? `in ${weeks}w` : `${weeks}w ago`;
 }
 
+export function isFeaturedJob(job: Pick<Job, 'featured' | 'status'>): boolean {
+  return job.featured && job.status === 'published';
+}
+
 export function jobDateLabel(
   job: Pick<Job, 'status' | 'published_at' | 'expires_at'>,
 ): { iso: string; prefix: string } | null {

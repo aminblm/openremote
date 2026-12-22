@@ -234,6 +234,23 @@ describe('public discovery', () => {
     expect(apply).toHaveAttribute('target', '_blank');
   });
 
+  it('links Apply to an email target', async () => {
+    server.use(
+      http.get(api('/v1/jobs'), () =>
+        HttpResponse.json({
+          data: [makeJob({ apply_url: null, apply_email: 'jobs@acme.example.com' })],
+          pagination: { total: 1, limit: 20, offset: 0 },
+        }),
+      ),
+    );
+    renderAnonymous('/');
+    await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' });
+    expect(screen.getByRole('link', { name: 'Apply' })).toHaveAttribute(
+      'href',
+      'mailto:jobs@acme.example.com',
+    );
+  });
+
   it('links Apply to the in-app apply page when the Job accepts applications', async () => {
     server.use(
       http.get(api('/v1/jobs'), () =>

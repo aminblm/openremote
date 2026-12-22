@@ -148,6 +148,7 @@ export function JobsPage() {
       return next < lastPage.pagination.total ? next : undefined;
     },
     placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false,
   });
 
   const jobs = jobsQuery.data?.pages.flatMap((pageData) => pageData.data) ?? [];
@@ -175,7 +176,12 @@ export function JobsPage() {
     if (!node || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && jobsQuery.hasNextPage && !jobsQuery.isFetchingNextPage) {
+        if (
+          entries.some((entry) => entry.isIntersecting) &&
+          jobsQuery.hasNextPage &&
+          !jobsQuery.isFetchingNextPage &&
+          !jobsQuery.isFetchNextPageError
+        ) {
           void jobsQuery.fetchNextPage();
         }
       },
@@ -183,7 +189,12 @@ export function JobsPage() {
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [jobsQuery.hasNextPage, jobsQuery.isFetchingNextPage, jobsQuery.fetchNextPage]);
+  }, [
+    jobsQuery.hasNextPage,
+    jobsQuery.isFetchingNextPage,
+    jobsQuery.isFetchNextPageError,
+    jobsQuery.fetchNextPage,
+  ]);
 
   const commit = (next: FilterState, replace = false) => {
     const params = filtersToParams(next);
@@ -543,7 +554,11 @@ export function JobsPage() {
 
         {jobsQuery.data && (
           <div
-            className={jobsQuery.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}
+            className={
+              jobsQuery.isFetching && !jobsQuery.isFetchingNextPage
+                ? 'opacity-60 transition-opacity'
+                : undefined
+            }
             aria-busy={jobsQuery.isFetching}
           >
             {jobs.length === 0 ? (

@@ -6,6 +6,7 @@ import {
   formatDateTime,
   formatRelativeDate,
   formatSalary,
+  isFeaturedJob,
   JOB_STATUS_TONE,
   jobDateLabel,
   jobStatusLabel,
@@ -57,7 +58,7 @@ export function JobCard({
                 {job.title}
               </Link>
             </h2>
-            {job.featured && job.status === 'published' && <FeaturedBadge />}
+            {isFeaturedJob(job) && <FeaturedBadge />}
             {showStatus && <JobStatusBadge status={job.status} />}
           </div>
           <p className="mt-0.5 truncate text-sm font-medium text-slate-700">{job.company.name}</p>

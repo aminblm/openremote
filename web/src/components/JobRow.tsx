@@ -9,6 +9,7 @@ import {
   formatRelativeDate,
   formatSalary,
   initials,
+  isFeaturedJob,
   jobDateLabel,
   remoteTypeLabel,
 } from '../lib/format';
@@ -34,11 +35,14 @@ function avatarTone(name: string): string {
   return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
 }
 
-type ApplyTarget = { kind: 'external'; href: string } | { kind: 'internal'; to: string };
+type ApplyTarget =
+  | { kind: 'url'; href: string }
+  | { kind: 'email'; href: string }
+  | { kind: 'internal'; to: string };
 
 function applyTarget(job: Job): ApplyTarget | null {
-  if (job.apply_url) return { kind: 'external', href: job.apply_url };
-  if (job.apply_email) return { kind: 'external', href: `mailto:${job.apply_email}` };
+  if (job.apply_url) return { kind: 'url', href: job.apply_url };
+  if (job.apply_email) return { kind: 'email', href: `mailto:${job.apply_email}` };
   if (job.accepts_applications) return { kind: 'internal', to: `/jobs/${job.id}/apply` };
   return null;
 }
@@ -56,16 +60,38 @@ function ApplyAction({ job, className }: { job: Job; className?: string }) {
       </Link>
     );
   }
-  const isMailto = target.href.startsWith('mailto:');
   return (
     <a
       href={target.href}
-      target={isMailto ? undefined : '_blank'}
-      rel={isMailto ? undefined : 'noopener noreferrer'}
+      target={target.kind === 'url' ? '_blank' : undefined}
+      rel={target.kind === 'url' ? 'noopener noreferrer' : undefined}
       className={cn(APPLY_CLASS, className)}
     >
       Apply
     </a>
+  );
+}
+
+function JobMeta({ job, salary }: { job: Job; salary: string | null }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+      <span className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800">
+        {remoteTypeLabel(job.remote_type)}
+      </span>
+      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+        {employmentTypeLabel(job.employment_type)}
+      </span>
+      <span className="inline-flex min-w-0 items-center gap-1">
+        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{job.location_restriction}</span>
+      </span>
+      {salary && (
+        <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+          <Banknote className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          {salary}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -92,7 +118,7 @@ export function JobRow({
   const salary = formatSalary(job.salary);
   const visibleTags = job.tags.slice(0, 4);
   const extraTags = job.tags.length - visibleTags.length;
-  const featured = job.featured && job.status === 'published';
+  const featured = isFeaturedJob(job);
 
   useEffect(() => {
     if (!expanded || viewed.current) return;
@@ -138,23 +164,8 @@ export function JobRow({
                 {featured && <FeaturedBadge />}
               </span>
               <span className="block truncate text-xs text-slate-600">{job.company.name}</span>
-              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-                <span className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800">
-                  {remoteTypeLabel(job.remote_type)}
-                </span>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-                  {employmentTypeLabel(job.employment_type)}
-                </span>
-                <span className="inline-flex min-w-0 items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{job.location_restriction}</span>
-                </span>
-                {salary && (
-                  <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                    <Banknote className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {salary}
-                  </span>
-                )}
+              <span className="mt-1 block">
+                <JobMeta job={job} salary={salary} />
               </span>
             </span>
             <ChevronDown
@@ -189,7 +200,7 @@ export function JobRow({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-2 opacity-100 transition-opacity md:flex-row md:items-center md:gap-3 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+        <div className="flex shrink-0 flex-col items-end gap-1 md:flex-row md:items-center md:gap-3">
           {date && (
             <time
               dateTime={date.iso}
@@ -200,18 +211,27 @@ export function JobRow({
               {formatRelativeDate(date.iso)}
             </time>
           )}
-          {onToggleSave && (
-            <button
-              type="button"
-              aria-label={saved ? `Unsave ${job.title}` : `Save ${job.title}`}
-              aria-pressed={Boolean(saved)}
-              onClick={onToggleSave}
-              className={`rounded-lg p-1.5 hover:bg-slate-100 ${saved ? 'text-emerald-700' : 'text-slate-500'}`}
-            >
-              <Bookmark className="h-4 w-4" fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
-            </button>
-          )}
-          <ApplyAction job={job} />
+          <div className="flex items-center gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+            {onToggleSave && (
+              <button
+                type="button"
+                aria-label={saved ? `Unsave ${job.title}` : `Save ${job.title}`}
+                aria-pressed={Boolean(saved)}
+                onClick={onToggleSave}
+                className={cn(
+                  'rounded-lg p-1.5 hover:bg-slate-100',
+                  saved ? 'text-emerald-700' : 'text-slate-500',
+                )}
+              >
+                <Bookmark
+                  className="h-4 w-4"
+                  fill={saved ? 'currentColor' : 'none'}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
+            <ApplyAction job={job} />
+          </div>
         </div>
       </div>
 
@@ -220,7 +240,11 @@ export function JobRow({
           id={panelId}
           className="border-t border-slate-100 bg-slate-50/60 px-4 py-4 md:pl-[68px]"
         >
-          <p className="whitespace-pre-line text-sm text-slate-700">{job.description}</p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-sm font-semibold text-slate-800">{job.company.name}</span>
+            <JobMeta job={job} salary={salary} />
+          </div>
+          <p className="mt-3 whitespace-pre-line text-sm text-slate-700">{job.description}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Link
               to={`/jobs/${job.id}`}
