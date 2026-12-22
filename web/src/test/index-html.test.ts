@@ -71,6 +71,13 @@ describe('static index.html', () => {
     expect(peerPush.getAttribute('width')).toBe('230');
     expect(peerPush.getAttribute('height')).toBe('65');
     expect(peerPush.getAttribute('loading')).toBe('lazy');
+
+    const smolLaunch = badge(doc, 'https://smollaunch.com');
+    expect(smolLaunch.getAttribute('src')).toBe('https://smollaunch.com/badges/featured.svg');
+    expect(smolLaunch.getAttribute('alt')).toBe('openremote — Featured on Smol Launch');
+    expect(smolLaunch.getAttribute('loading')).toBe('lazy');
+    expect(smolLaunch.getAttribute('width')).toBe('250');
+    expect(smolLaunch.getAttribute('height')).toBe('60');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
