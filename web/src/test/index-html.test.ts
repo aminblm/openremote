@@ -5,19 +5,27 @@ import { describe, expect, it } from 'vitest';
 // The web test script runs with the `web` directory as its working directory.
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 
+function badge(doc: Document, href: string): HTMLImageElement {
+  const link = doc.querySelector(`a[href="${href}"]`);
+  expect(link).not.toBeNull();
+  expect(link?.getAttribute('target')).toBe('_blank');
+  const img = link?.querySelector('img');
+  expect(img).not.toBeNull();
+  return img as HTMLImageElement;
+}
+
 describe('static index.html', () => {
-  it('includes the Twelve Tools badge as plain HTML', () => {
+  it('includes the LaunchIt and Twelve Tools badges as plain HTML', () => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
 
-    const link = doc.querySelector('a[href="https://twelve.tools"]');
-    expect(link).not.toBeNull();
-    expect(link?.getAttribute('target')).toBe('_blank');
+    const launchit = badge(doc, 'https://launchit.fast');
+    expect(launchit.getAttribute('src')).toBe('https://launchit.fast/img/launching.svg');
+    expect(launchit.getAttribute('alt')).toBe('Featured on LaunchIt');
 
-    const img = link?.querySelector('img');
-    expect(img).not.toBeNull();
-    expect(img?.getAttribute('src')).toBe('https://twelve.tools/badge2-dark.svg');
-    expect(img?.getAttribute('alt')).toBe('Featured on Twelve Tools');
-    expect(img?.getAttribute('width')).toBe('148');
-    expect(img?.getAttribute('height')).toBe('40');
+    const twelveTools = badge(doc, 'https://twelve.tools');
+    expect(twelveTools.getAttribute('src')).toBe('https://twelve.tools/badge2-dark.svg');
+    expect(twelveTools.getAttribute('alt')).toBe('Featured on Twelve Tools');
+    expect(twelveTools.getAttribute('width')).toBe('148');
+    expect(twelveTools.getAttribute('height')).toBe('40');
   });
 });
