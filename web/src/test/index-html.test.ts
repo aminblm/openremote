@@ -87,6 +87,14 @@ describe('static index.html', () => {
     expect(startupBase.getAttribute('alt')).toBe('Launched on StartupBase');
     expect(startupBase.getAttribute('height')).toBe('55');
     expect(startupBase.getAttribute('style')).toContain('height:55px');
+
+    const openHunts = badge(doc, 'https://openhunts.com');
+    expect(doc.querySelector('a[href="https://openhunts.com"]')?.getAttribute('title')).toBe('OpenHunts Club');
+    expect(openHunts.getAttribute('src')).toBe('https://cdn.openhunts.com/badges/club.webp');
+    expect(openHunts.getAttribute('alt')).toBe('OpenHunts Club Member');
+    expect(openHunts.getAttribute('width')).toBe('486');
+    expect(openHunts.getAttribute('height')).toBe('105');
+    expect(openHunts.getAttribute('style')).toContain('width: 195px');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
