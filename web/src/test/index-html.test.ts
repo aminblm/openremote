@@ -46,6 +46,12 @@ describe('static index.html', () => {
     );
     expect(productHunt.getAttribute('width')).toBe('250');
     expect(productHunt.getAttribute('height')).toBe('54');
+
+    const indieTool = badge(doc, 'https://www.indietool.io');
+    expect(indieTool.getAttribute('src')).toBe('https://www.indietool.io/badge.svg');
+    expect(indieTool.getAttribute('alt')).toBe('Featured on IndieTool');
+    expect(indieTool.getAttribute('width')).toBe('236');
+    expect(indieTool.getAttribute('height')).toBe('54');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
