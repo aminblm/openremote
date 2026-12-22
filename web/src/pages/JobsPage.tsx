@@ -296,6 +296,23 @@ export function JobsPage() {
         <p className="mt-1 max-w-2xl text-sm text-emerald-50">
           Find your next remote job from companies hiring remotely, updated daily.
         </p>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <a href="https://launchit.fast" target="_blank" rel="noopener" className="inline-block">
+            <img
+              src="https://launchit.fast/img/launching.svg"
+              alt="Featured on LaunchIt"
+              className="h-10 w-auto"
+            />
+          </a>
+          <a href="https://twelve.tools" target="_blank" rel="noopener" className="inline-block">
+            <img
+              src="https://twelve.tools/badge2-dark.svg"
+              alt="Featured on Twelve Tools"
+              width={148}
+              height={40}
+            />
+          </a>
+        </div>
         <form
           onSubmit={applyFilters}
           aria-label="Job filters"

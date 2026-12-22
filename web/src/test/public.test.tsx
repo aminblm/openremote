@@ -149,6 +149,14 @@ describe('public discovery', () => {
     expect(screen.getByLabelText('Minimum salary')).toBeInTheDocument();
     expect(screen.getByLabelText('Location restriction')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Featured on LaunchIt' })).toHaveAttribute(
+      'href',
+      'https://launchit.fast',
+    );
+    expect(screen.getByRole('link', { name: 'Featured on Twelve Tools' })).toHaveAttribute(
+      'href',
+      'https://twelve.tools',
+    );
     expect(screen.queryByRole('button', { name: /More filters/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument();
   });
