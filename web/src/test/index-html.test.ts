@@ -78,6 +78,15 @@ describe('static index.html', () => {
     expect(smolLaunch.getAttribute('loading')).toBe('lazy');
     expect(smolLaunch.getAttribute('width')).toBe('250');
     expect(smolLaunch.getAttribute('height')).toBe('60');
+
+    const startupBase = badge(
+      doc,
+      'https://startupbase.io/products/openremote?utm_source=startupbase&utm_medium=badge&utm_campaign=launch-badge-light',
+    );
+    expect(startupBase.getAttribute('src')).toBe('https://statics.startupbase.io/site/badges/launched-on-sb.svg');
+    expect(startupBase.getAttribute('alt')).toBe('Launched on StartupBase');
+    expect(startupBase.getAttribute('height')).toBe('55');
+    expect(startupBase.getAttribute('style')).toContain('height:55px');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
