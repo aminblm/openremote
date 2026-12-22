@@ -20,7 +20,7 @@ Option 1 loses every non-JS crawler, which is most answer engines. Option 3 is t
 
 - Express generates the head for every SPA route: per-route `<title>`, description, canonical, Open Graph and Twitter tags, and `robots`.
 - Canonical origin is `APP_URL` (`https://openremote.boulouma.com` in production). Query strings are not canonical; the path is.
-- Public routes are indexable: `/`, `/companies`, `/companies/{id}`, and live `/jobs/{id}`. Everything behind auth (`/login`, `/register`, `/verify-otp`, `/reset-password`, `/account`, `/console`, `/admin`, `/saved-jobs`) is `noindex, nofollow`. Closed and expired Jobs are `noindex, follow` and carry no `JobPosting`.
+- Public routes are indexable: `/`, `/companies`, `/companies/{id}` (while the company has at least one live Job), and live `/jobs/{id}`. Everything behind auth (`/login`, `/register`, `/verify-otp`, `/reset-password`, `/account`, `/console`, `/admin`, `/saved-jobs`) is `noindex, nofollow`. Closed and expired Jobs are `noindex, follow` and carry no `JobPosting`.
 - Structured data is emitted as JSON-LD: `Organization` and `WebSite` (with `SearchAction`) site-wide, `ItemList` on the home page, `BreadcrumbList` on detail pages, and `JobPosting` on every live Job.
 - The server publishes `robots.txt` (explicitly allowing the main AI crawlers), a database-backed `sitemap.xml`, `llms.txt`, and SVG Open Graph images (`/og/default.svg`, `/og/jobs/{id}.svg`).
 - The SPA body itself is unchanged for now. Full SSR remains a possible follow-up and would supersede this decision for the public routes if taken.

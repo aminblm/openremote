@@ -48,9 +48,12 @@ function escapeXml(value: string): string {
   return escapeHtml(value).replace(/'/g, '&apos;');
 }
 
+function baseUrl(origin: string): string {
+  return origin.replace(/\/+$/, '');
+}
+
 export function absoluteUrl(origin: string, pathname: string): string {
-  const base = origin.replace(/\/+$/, '');
-  return `${base}${pathname.startsWith('/') ? pathname : `/${pathname}`}`;
+  return `${baseUrl(origin)}${pathname.startsWith('/') ? pathname : `/${pathname}`}`;
 }
 
 export function renderSeoHead(meta: SeoMeta, origin: string): string {
@@ -92,14 +95,14 @@ export function organizationJsonLd(origin: string): Record<string, unknown> {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: 'openremote',
-    url: origin.replace(/\/+$/, ''),
+    url: baseUrl(origin),
     logo: absoluteUrl(origin, '/favicon.svg'),
     sameAs: ['https://github.com/aminblm/openremote'],
   };
 }
 
 export function websiteJsonLd(origin: string): Record<string, unknown> {
-  const base = origin.replace(/\/+$/, '');
+  const base = baseUrl(origin);
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
@@ -187,14 +190,10 @@ export function jobPostingJsonLd(job: JobSeoRow, origin: string): Record<string,
       ...(job.company_website ? { sameAs: job.company_website } : {}),
     },
     jobLocationType: 'TELECOMMUTE',
-    ...(job.location_restriction && job.location_restriction !== 'worldwide'
-      ? {
-          applicantLocationRequirements: {
-            '@type': 'AdministrativeArea',
-            name: job.location_restriction,
-          },
-        }
-      : {}),
+    applicantLocationRequirements: {
+      '@type': 'AdministrativeArea',
+      name: job.location_restriction || 'Worldwide',
+    },
     url: absoluteUrl(origin, `/jobs/${job.id}`),
     directApply: true,
     ...(salary ? { baseSalary: salary } : {}),
@@ -202,10 +201,19 @@ export function jobPostingJsonLd(job: JobSeoRow, origin: string): Record<string,
 }
 
 export function robotsTxt(origin: string): string {
-  const base = origin.replace(/\/+$/, '');
-  const allowAll = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot', 'Googlebot', 'Bingbot'];
-  return [
-    'User-agent: *',
+  const base = baseUrl(origin);
+  const agents = [
+    '*',
+    'GPTBot',
+    'OAI-SearchBot',
+    'ChatGPT-User',
+    'ClaudeBot',
+    'Claude-SearchBot',
+    'PerplexityBot',
+    'Googlebot',
+    'Bingbot',
+  ];
+  const rules = [
     'Allow: /',
     'Disallow: /account',
     'Disallow: /console',
@@ -215,12 +223,9 @@ export function robotsTxt(origin: string): string {
     'Disallow: /register',
     'Disallow: /verify-otp',
     'Disallow: /reset-password',
-    'Disallow: /v1/',
-    '',
-    ...allowAll.flatMap((agent) => [`User-agent: ${agent}`, 'Allow: /', '']),
-    `Sitemap: ${base}/sitemap.xml`,
-    '',
-  ].join('\n');
+  ];
+  const groups = agents.flatMap((agent) => [`User-agent: ${agent}`, ...rules, '']);
+  return `${groups.join('\n')}Sitemap: ${base}/sitemap.xml\n`;
 }
 
 export function sitemapXml(
@@ -237,7 +242,7 @@ export function sitemapXml(
 }
 
 export function llmsTxt(origin: string): string {
-  const base = origin.replace(/\/+$/, '');
+  const base = baseUrl(origin);
   return `# openremote
 
 > Open-source, self-hostable remote job board: a documented REST API plus a web app. Companies post remote-eligible jobs; job seekers search, filter, save and apply.
@@ -266,6 +271,57 @@ export function llmsTxt(origin: string): string {
 `;
 }
 
+export function llmsFullTxt(origin: string): string {
+  const base = baseUrl(origin);
+  return `${llmsTxt(origin)}
+## What it does
+
+openremote is a remote-only job board. Companies publish Jobs with a remote type (fully remote or hybrid), employment type (full time, part time, contract), an optional location restriction, salary range, seniority and tags. Seekers search and filter published Jobs, save them, keep a Candidate profile and submit Applications in-platform; companies manage members and read first-party analytics.
+
+## Who it is for
+
+- Remote-first companies that are hiring and want a focused listing.
+- Developers building job boards, applicant-tracking or remote-work products on an open API.
+- Anyone who wants to self-host a job board instead of paying for a closed SaaS.
+
+## Data model
+
+- User: an account; can be a member of Companies.
+- Company: an employer entity that owns Jobs.
+- Job: a remote-eligible posting with a lifecycle status (draft, published, expired, closed, hidden).
+- Application: a User's submission to a Job, with a status (submitted, withdrawn, rejected, hired).
+- Candidate profile: reusable application profile, snapshotted into each Application.
+
+## API
+
+- Base path: ${base}/v1
+- OpenAPI 3.1 contract: ${base}/v1/openapi.json (source: https://github.com/aminblm/openremote/blob/dev/openapi.yaml)
+- Errors use RFC 9457 application/problem+json.
+- Auth: email OTP signup/sign-in, then bearer access tokens, refresh tokens or personal API tokens.
+- Key reads: GET /v1/jobs, GET /v1/jobs/{id}, GET /v1/companies, GET /v1/companies/{id}/jobs, GET /v1/jobs/feed (RSS 2.0).
+- Writes include company and job management, saved jobs, applications and reports; Admin endpoints cover moderation.
+
+## Frequently asked questions
+
+**Is openremote free?** Yes, MIT-licensed; free to use, self-host and modify.
+
+**Can I self-host it?** Yes: docker compose up --build, or Node.js 20+ with PostgreSQL 14+.
+
+**Does it have an API?** Yes, a documented REST API under /v1 with an OpenAPI 3.1 contract.
+
+**Are all jobs remote?** Yes. Every Job must be fully remote or hybrid; onsite Jobs are rejected. Each Job states an optional location restriction (worldwide by default).
+
+**How do companies post jobs?** Create a Company, then publish Jobs from the company console or the API.
+
+## Machine-readable entry points
+
+- ${base}/sitemap.xml
+- ${base}/v1/openapi.json
+- ${base}/v1/jobs/feed
+- ${base}/llms.txt
+`;
+}
+
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
 
@@ -291,7 +347,20 @@ function wrapText(text: string, maxChars: number, maxLines: number): string[] {
   return lines;
 }
 
-export function ogImageSvg(options: { title: string; subtitle?: string; eyebrow?: string }): string {
+export function ogImageSvg(options: {
+  title: string;
+  subtitle?: string;
+  eyebrow?: string;
+  origin?: string;
+}): string {
+  let host = 'openremote.boulouma.com';
+  if (options.origin) {
+    try {
+      host = new URL(options.origin).host;
+    } catch {
+      // Keep the default when the configured origin is not a valid URL.
+    }
+  }
   const titleLines = wrapText(options.title, 32, 3);
   const subtitle = options.subtitle ? wrapText(options.subtitle, 52, 2) : [];
   const titleSpans = titleLines
@@ -319,6 +388,6 @@ export function ogImageSvg(options: { title: string; subtitle?: string; eyebrow?
   <text x="80" y="188" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" fill="#a7f3d0">${escapeXml(options.eyebrow ?? 'Remote jobs from companies that hire remotely')}</text>
   ${titleSpans}
   ${subtitleSpans}
-  <text x="80" y="${OG_HEIGHT - 60}" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="24" fill="#a7f3d0">openremote.boulouma.com</text>
+  <text x="80" y="${OG_HEIGHT - 60}" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="24" fill="#a7f3d0">${escapeXml(host)}</text>
 </svg>`;
 }

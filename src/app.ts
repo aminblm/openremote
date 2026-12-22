@@ -28,6 +28,7 @@ import {
   injectSeo,
   itemListJsonLd,
   jobPostingJsonLd,
+  llmsFullTxt,
   llmsTxt,
   ogImageSvg,
   organizationJsonLd,
@@ -170,7 +171,7 @@ export function createApp(deps: AppDeps): express.Express {
       return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
     };
 
-    const noindex = (title: string, pathname: string): SeoMeta => ({
+    const noindexMeta = (title: string, pathname: string): SeoMeta => ({
       title: `${title} — openremote`,
       description: 'openremote is an open-source, self-hostable job board for remote jobs.',
       path: pathname,
@@ -211,6 +212,7 @@ export function createApp(deps: AppDeps): express.Express {
           path: '/companies',
           jsonLd: [
             organizationJsonLd(origin),
+            websiteJsonLd(origin),
             breadcrumbJsonLd(origin, [
               { name: 'Home', path: '/' },
               { name: 'Companies', path: '/companies' },
@@ -222,7 +224,7 @@ export function createApp(deps: AppDeps): express.Express {
       const jobMatch = /^\/jobs\/([^/]+)$/.exec(pathname);
       if (jobMatch) {
         const job = await findJob(jobMatch[1]!);
-        if (!job || job.hidden_at) return noindex('Job not found', pathname);
+        if (!job || job.hidden_at) return noindexMeta('Job not found', pathname);
         const expired = job.expires_at !== null && job.expires_at.getTime() <= ctx.now().getTime();
         const indexable = job.status === 'published' && !expired;
         const meta: SeoMeta = {
@@ -232,6 +234,8 @@ export function createApp(deps: AppDeps): express.Express {
           ogType: 'article',
           imagePath: `/og/jobs/${job.id}.svg`,
           jsonLd: [
+            organizationJsonLd(origin),
+            websiteJsonLd(origin),
             breadcrumbJsonLd(origin, [
               { name: 'Home', path: '/' },
               { name: job.company_name, path: `/companies/${job.company_id}` },
@@ -247,7 +251,7 @@ export function createApp(deps: AppDeps): express.Express {
       const companyMatch = /^\/companies\/([^/]+)$/.exec(pathname);
       if (companyMatch) {
         const company = await findCompany(companyMatch[1]!);
-        if (!company) return noindex('Company not found', pathname);
+        if (!company) return noindexMeta('Company not found', pathname);
         return {
           title: `${company.name} jobs and company profile — openremote`,
           description: `Remote jobs at ${company.name}. ${company.live_jobs} live remote role${company.live_jobs === 1 ? '' : 's'} on openremote, updated daily.`,
@@ -255,6 +259,7 @@ export function createApp(deps: AppDeps): express.Express {
           ...(company.live_jobs === 0 ? { robots: 'noindex, follow' } : {}),
           jsonLd: [
             organizationJsonLd(origin),
+            websiteJsonLd(origin),
             breadcrumbJsonLd(origin, [
               { name: 'Home', path: '/' },
               { name: 'Companies', path: '/companies' },
@@ -264,7 +269,7 @@ export function createApp(deps: AppDeps): express.Express {
         };
       }
 
-      return noindex('openremote', pathname);
+      return noindexMeta('openremote', pathname);
     };
 
     app.get('/robots.txt', (_req, res) => {
@@ -273,6 +278,10 @@ export function createApp(deps: AppDeps): express.Express {
 
     app.get('/llms.txt', (_req, res) => {
       res.type('text/plain').send(llmsTxt(origin));
+    });
+
+    app.get('/llms-full.txt', (_req, res) => {
+      res.type('text/plain').send(llmsFullTxt(origin));
     });
 
     app.get('/sitemap.xml', async (_req, res) => {
@@ -313,6 +322,7 @@ export function createApp(deps: AppDeps): express.Express {
         ogImageSvg({
           title: 'Remote jobs from companies that hire remotely',
           subtitle: 'An open-source, self-hostable job board with a documented REST API',
+          origin,
         }),
       );
     });
@@ -326,6 +336,7 @@ export function createApp(deps: AppDeps): express.Express {
           eyebrow: `${job.company_name} · Remote`,
           title: job.title,
           subtitle: job.location_restriction === 'worldwide' ? 'Worldwide' : `Location: ${job.location_restriction}`,
+          origin,
         }),
       );
     });

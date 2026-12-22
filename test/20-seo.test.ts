@@ -50,6 +50,9 @@ describe('SEO and AEO', () => {
         expect(detail.text).toContain(`<link rel="canonical" href="https://openremote.test/jobs/${job.id}" />`);
         expect(detail.text).toContain('"@type":"JobPosting"');
         expect(detail.text).toContain('"jobLocationType":"TELECOMMUTE"');
+        expect(detail.text).toContain('"applicantLocationRequirements"');
+        expect(detail.text).toContain('"@type":"Organization"');
+        expect(detail.text).toContain('"@type":"WebSite"');
         expect(detail.text).toContain(`https://openremote.test/og/jobs/${job.id}.svg`);
 
         const companyPage = await server.request('GET', `/companies/${company.id}`);
@@ -90,6 +93,8 @@ describe('SEO and AEO', () => {
         expect(robots.status).toBe(200);
         expect(robots.headers.get('content-type')).toContain('text/plain');
         expect(robots.text).toContain('User-agent: GPTBot');
+        expect(robots.text).toContain('Disallow: /account');
+        expect(robots.text).not.toContain('Disallow: /v1');
         expect(robots.text).toContain('Sitemap: https://openremote.test/sitemap.xml');
 
         const sitemap = await server.request('GET', '/sitemap.xml');
@@ -103,6 +108,11 @@ describe('SEO and AEO', () => {
         expect(llms.text).toContain('# openremote');
         expect(llms.text).toContain('https://openremote.test/v1/openapi.json');
 
+        const llmsFull = await server.request('GET', '/llms-full.txt');
+        expect(llmsFull.status).toBe(200);
+        expect(llmsFull.text).toContain('## API');
+        expect(llmsFull.text).toContain('## Frequently asked questions');
+
         const og = await server.request('GET', `/og/jobs/${job.id}.svg`);
         expect(og.status).toBe(200);
         expect(og.headers.get('content-type')).toContain('image/svg+xml');
@@ -111,6 +121,7 @@ describe('SEO and AEO', () => {
         const fallback = await server.request('GET', '/og/default.svg');
         expect(fallback.status).toBe(200);
         expect(fallback.text).toContain('<svg');
+        expect(fallback.text).toContain('openremote.test');
       },
       { env },
     );
