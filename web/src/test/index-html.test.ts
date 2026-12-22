@@ -33,6 +33,19 @@ describe('static index.html', () => {
     expect(saasCity.getAttribute('alt')).toBe('Featured on SaaSCity');
     expect(saasCity.getAttribute('width')).toBe('150');
     expect(saasCity.getAttribute('height')).toBe('54');
+
+    const productHunt = badge(
+      doc,
+      'https://www.producthunt.com/products/openremote?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-openremote',
+    );
+    expect(productHunt.getAttribute('src')).toBe(
+      'https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1376874&theme=dark&t=1797959486329',
+    );
+    expect(productHunt.getAttribute('alt')).toBe(
+      'Openremote - remote jobs from companies that hire remotely | Product Hunt',
+    );
+    expect(productHunt.getAttribute('width')).toBe('250');
+    expect(productHunt.getAttribute('height')).toBe('54');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
