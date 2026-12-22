@@ -7,6 +7,7 @@ import {
   formatRelativeDate,
   formatSalary,
   JOB_STATUS_TONE,
+  jobDateLabel,
   jobStatusLabel,
   remoteTypeLabel,
 } from '../lib/format';
@@ -26,12 +27,6 @@ export function JobStatusBadge({ status }: { status: Job['status'] }) {
   return <Badge tone={JOB_STATUS_TONE[status]}>{jobStatusLabel(status)}</Badge>;
 }
 
-function jobDate(job: Job): { iso: string; prefix: string } | null {
-  if (job.status === 'published' && job.published_at) return { iso: job.published_at, prefix: '' };
-  if (job.expires_at) return { iso: job.expires_at, prefix: 'Expires ' };
-  return null;
-}
-
 export function JobCard({
   job,
   saved,
@@ -44,7 +39,7 @@ export function JobCard({
   showStatus?: boolean;
 }) {
   const salary = formatSalary(job.salary);
-  const date = jobDate(job);
+  const date = jobDateLabel(job);
 
   return (
     <article

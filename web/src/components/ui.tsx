@@ -256,89 +256,36 @@ export function PageHeader({
   );
 }
 
-function pageWindow(page: number, totalPages: number): Array<number | '…'> {
-  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1);
-  const wanted = [...new Set([1, totalPages, page - 1, page, page + 1])]
-    .filter((value) => value >= 1 && value <= totalPages)
-    .sort((a, b) => a - b);
-  const result: Array<number | '…'> = [];
-  let previous = 0;
-  for (const value of wanted) {
-    if (previous && value - previous > 1) result.push('…');
-    result.push(value);
-    previous = value;
-  }
-  return result;
-}
-
 export function PaginationBar({
   total,
   limit,
   offset,
   onPage,
-  numbered = false,
 }: {
   total: number;
   limit: number;
   offset: number;
   onPage: (offset: number) => void;
-  numbered?: boolean;
 }) {
   const page = Math.floor(offset / limit) + 1;
   const totalPages = Math.max(1, Math.ceil(total / limit));
   if (totalPages <= 1) return null;
   return (
-    <nav
-      aria-label="Pagination"
-      className={cn(
-        'mt-6 flex items-center justify-between gap-3 text-sm',
-        numbered && 'flex-col sm:flex-row',
-      )}
-    >
+    <nav aria-label="Pagination" className="mt-6 flex items-center justify-between gap-3 text-sm">
       <span className="text-slate-600">
         Page {page} of {totalPages} · {total} results
       </span>
-      <div className="flex items-center gap-1.5">
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-label="Previous page"
-          disabled={offset <= 0}
-          onClick={() => onPage(Math.max(0, offset - limit))}
-        >
-          ‹
+      <div className="flex gap-2">
+        <Button variant="secondary" size="sm" disabled={offset <= 0} onClick={() => onPage(Math.max(0, offset - limit))}>
+          Previous
         </Button>
-        {numbered && (
-          <div className="hidden items-center gap-1 sm:flex">
-            {pageWindow(page, totalPages).map((value, index) =>
-              value === '…' ? (
-                <span key={`gap-${index}`} className="px-1 text-slate-400" aria-hidden="true">
-                  …
-                </span>
-              ) : (
-                <Button
-                  key={value}
-                  size="sm"
-                  variant={value === page ? 'primary' : 'secondary'}
-                  aria-current={value === page ? 'page' : undefined}
-                  aria-label={`Page ${value}`}
-                  onClick={() => onPage((value - 1) * limit)}
-                  className="min-w-8"
-                >
-                  {value}
-                </Button>
-              ),
-            )}
-          </div>
-        )}
         <Button
           variant="secondary"
           size="sm"
-          aria-label="Next page"
           disabled={offset + limit >= total}
           onClick={() => onPage(offset + limit)}
         >
-          ›
+          Next
         </Button>
       </div>
     </nav>

@@ -29,11 +29,16 @@ describe('public discovery', () => {
     const user = userEvent.setup();
     renderAnonymous('/?q=designer&tags=react&page=2');
 
-    expect(await screen.findByRole('heading', { name: 'Senior TypeScript Engineer' })).toBeInTheDocument();
-    expect(requested).toHaveLength(1);
+    expect(
+      await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' }),
+    ).toBeInTheDocument();
+    // A shared ?page=2 link restores the feed by loading forward from page 1.
+    await waitFor(() =>
+      expect(requested.some((url) => url.searchParams.get('offset') === '20')).toBe(true),
+    );
     expect(requested[0]!.searchParams.get('q')).toBe('designer');
     expect(requested[0]!.searchParams.get('tags')).toBe('react');
-    expect(requested[0]!.searchParams.get('offset')).toBe('20');
+    expect(requested[0]!.searchParams.get('offset')).toBeNull();
     expect(requested[0]!.searchParams.get('limit')).toBe('20');
 
     const rss = screen.getByRole('link', { name: 'RSS' });
@@ -66,20 +71,15 @@ describe('public discovery', () => {
       expect(latest.searchParams.get('remote_type')).toBe('hybrid');
     });
     expect(screen.getByText(/45 jobs/)).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Pagination' })).toHaveTextContent('Page 1 of 3');
-
-    // Numbered pagination updates the offset.
-    await user.click(screen.getByRole('button', { name: 'Page 2' }));
-    await waitFor(() => {
-      expect(last(requested).searchParams.get('offset')).toBe('20');
-    });
   });
 
   it('renders compact job cards without descriptions', async () => {
     renderAnonymous('/');
 
-    expect(await screen.findByRole('heading', { name: 'Senior TypeScript Engineer' })).toBeInTheDocument();
-    const card = screen.getAllByTestId('job-card')[0]!;
+    expect(
+      await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' }),
+    ).toBeInTheDocument();
+    const card = screen.getAllByTestId('job-row')[0]!;
     expect(within(card).getByText('Acme Remote')).toBeInTheDocument();
     expect(within(card).getByText('Fully remote')).toBeInTheDocument();
     expect(within(card).getByText(/USD.*120.*160/)).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe('public discovery', () => {
     );
     const user = userEvent.setup();
     renderAnonymous('/');
-    await screen.findByRole('heading', { name: 'Senior TypeScript Engineer' });
+    await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' });
 
     await user.type(screen.getByLabelText('Keywords'), 'rust');
     await waitFor(
@@ -149,6 +149,106 @@ describe('public discovery', () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(controls).not.toHaveClass('hidden');
+  });
+
+  it('expands a job row inline and records one view', async () => {
+    const views: string[] = [];
+    server.use(
+      http.post(api('/v1/jobs/:jobId/view'), ({ request }) => {
+        views.push(new URL(request.url).pathname);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAnonymous('/');
+
+    const header = await screen.findByRole('button', {
+      name: 'Senior TypeScript Engineer at Acme Remote',
+    });
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    await user.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Build a great remote job board/)).toBeInTheDocument();
+    await waitFor(() => expect(views).toHaveLength(1));
+
+    await user.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/Build a great remote job board/)).not.toBeInTheDocument();
+    expect(views).toHaveLength(1);
+  });
+
+  it('appends the next page when Load more is clicked', async () => {
+    const secondId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const requested: URL[] = [];
+    server.use(
+      http.get(api('/v1/jobs'), ({ request }) => {
+        const url = new URL(request.url);
+        requested.push(url);
+        const offset = Number(url.searchParams.get('offset') ?? '0');
+        const data =
+          offset === 0
+            ? [makeJob()]
+            : [makeJob({ id: secondId, title: 'Second Page Engineer' })];
+        return HttpResponse.json({ data, pagination: { total: 21, limit: 20, offset } });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAnonymous('/');
+
+    expect(
+      await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Showing 1 of 21 jobs')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(
+      await screen.findByRole('button', { name: 'Second Page Engineer at Acme Remote' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Showing 2 of 21 jobs')).toBeInTheDocument();
+    expect(screen.getByText("You've reached the end.")).toBeInTheDocument();
+    expect(requested.some((url) => url.searchParams.get('offset') === '20')).toBe(true);
+  });
+
+  it('applies a tag filter when a tag pill is clicked', async () => {
+    const requested: URL[] = [];
+    server.use(
+      http.get(api('/v1/jobs'), ({ request }) => {
+        requested.push(new URL(request.url));
+        return HttpResponse.json({ data: [makeJob()], pagination: { total: 1, limit: 20, offset: 0 } });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAnonymous('/');
+
+    await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' });
+    await user.click(screen.getByRole('button', { name: 'typescript' }));
+    await waitFor(() => expect(last(requested).searchParams.get('tags')).toBe('typescript'));
+    expect(await screen.findByText('Tag: typescript')).toBeInTheDocument();
+  });
+
+  it('links Apply to the external target', async () => {
+    renderAnonymous('/');
+    await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' });
+    const apply = screen.getByRole('link', { name: 'Apply' });
+    expect(apply).toHaveAttribute('href', 'https://acme.example.com/apply');
+    expect(apply).toHaveAttribute('target', '_blank');
+  });
+
+  it('links Apply to the in-app apply page when the Job accepts applications', async () => {
+    server.use(
+      http.get(api('/v1/jobs'), () =>
+        HttpResponse.json({
+          data: [makeJob({ apply_url: null, accepts_applications: true })],
+          pagination: { total: 1, limit: 20, offset: 0 },
+        }),
+      ),
+    );
+    renderAnonymous('/');
+    await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' });
+    expect(screen.getByRole('link', { name: 'Apply' })).toHaveAttribute(
+      'href',
+      `/jobs/${ids.job}/apply`,
+    );
   });
 
   it('shows an empty state when there are no matching jobs', async () => {

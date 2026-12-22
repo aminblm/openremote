@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { ChevronDown, Filter, Rss, Search, X } from 'lucide-react';
 import { api, errorMessage } from '../api/client';
 import type { EmploymentType, JobList, RemoteType } from '../api/types';
 import { useAuth } from '../auth';
-import { JobCard } from '../components/JobCard';
+import { JobRow } from '../components/JobRow';
 import { employmentTypeLabel, remoteTypeLabel } from '../lib/format';
 import { useSavedJobs } from '../lib/useSavedJobs';
 import {
@@ -14,8 +14,6 @@ import {
   Field,
   FilterChip,
   Input,
-  PageHeader,
-  PaginationBar,
   Select,
   Skeleton,
   useToast,
@@ -119,7 +117,9 @@ export function JobsPage() {
   const [draft, setDraft] = useState<FilterState>(() => readFilters(searchParams));
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [openJobId, setOpenJobId] = useState<string | null>(null);
   const lastWritten = useRef<string | null>(null);
+  const sentinel = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const key = searchParams.toString();
@@ -129,19 +129,67 @@ export function JobsPage() {
   }, [searchParams]);
 
   const filters = readFilters(searchParams);
-  const apiQuery = buildJobsApiQuery(searchParams);
-  const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
+  const targetPage = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
+  // The page number is the resume point, not part of the query: appended pages keep the same key.
+  const discoveryParams = new URLSearchParams(searchParams);
+  discoveryParams.delete('page');
+  const apiQuery = buildJobsApiQuery(discoveryParams);
 
-  const jobsQuery = useQuery({
+  const jobsQuery = useInfiniteQuery({
     queryKey: ['jobs', apiQuery.toString()],
-    queryFn: () => api<JobList>(`/v1/jobs?${apiQuery.toString()}`),
+    queryFn: ({ pageParam }) => {
+      const qs = new URLSearchParams(apiQuery);
+      if (pageParam > 0) qs.set('offset', String(pageParam));
+      return api<JobList>(`/v1/jobs?${qs.toString()}`);
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) => {
+      const next = lastPage.pagination.offset + lastPage.pagination.limit;
+      return next < lastPage.pagination.total ? next : undefined;
+    },
     placeholderData: keepPreviousData,
   });
+
+  const jobs = jobsQuery.data?.pages.flatMap((pageData) => pageData.data) ?? [];
+  const total = jobsQuery.data?.pages[0]?.pagination.total ?? 0;
+  const loadedPages = jobsQuery.data?.pages.length ?? 0;
+
+  // Restore a shared ?page=N by loading forward until that page is reached.
+  useEffect(() => {
+    if (loadedPages >= targetPage) return;
+    if (!jobsQuery.hasNextPage || jobsQuery.isFetchingNextPage) return;
+    void jobsQuery.fetchNextPage();
+  }, [loadedPages, targetPage, jobsQuery.hasNextPage, jobsQuery.isFetchingNextPage, jobsQuery.fetchNextPage]);
+
+  // Keep the URL at the last loaded page so a reload resumes the feed.
+  useEffect(() => {
+    if (jobsQuery.isPlaceholderData || jobsQuery.isPending) return;
+    if (loadedPages <= targetPage) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('page', String(loadedPages));
+    setSearchParams(next, { replace: true });
+  }, [loadedPages, targetPage, jobsQuery.isPlaceholderData, jobsQuery.isPending, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting) && jobsQuery.hasNextPage && !jobsQuery.isFetchingNextPage) {
+          void jobsQuery.fetchNextPage();
+        }
+      },
+      { rootMargin: '400px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [jobsQuery.hasNextPage, jobsQuery.isFetchingNextPage, jobsQuery.fetchNextPage]);
 
   const commit = (next: FilterState, replace = false) => {
     const params = filtersToParams(next);
     lastWritten.current = params.toString();
     setDraft(next);
+    setOpenJobId(null);
     setSearchParams(params, { replace });
   };
 
@@ -184,6 +232,7 @@ export function JobsPage() {
   const clearFilters = () => {
     lastWritten.current = '';
     setDraft(EMPTY_FILTERS);
+    setOpenJobId(null);
     setSearchParams(new URLSearchParams());
     setAdvancedOpen(false);
   };
@@ -198,6 +247,12 @@ export function JobsPage() {
       next[key] = '';
     }
     commit(next);
+  };
+
+  const toggleTag = (tag: string) => {
+    const tags = tagList(filters.tags);
+    const nextTags = tags.includes(tag) ? tags.filter((item) => item !== tag) : [...tags, tag];
+    commit(withDraft({ tags: nextTags.join(',') }));
   };
 
   const chips: Array<{ key: keyof FilterState; value?: string; label: string }> = [];
@@ -220,11 +275,6 @@ export function JobsPage() {
     chips.push({ key: 'location_restriction', label: `Location: ${filters.location_restriction}` });
   }
 
-  const activeCount = chips.length;
-  const mobileFilterCount = chips.filter((chip) => chip.key !== 'q').length;
-  const advancedCount =
-    tagList(filters.tags).length + (filters.min_salary ? 1 : 0) + (filters.location_restriction ? 1 : 0);
-
   const handleToggleSave = async (jobId: string) => {
     if (!user) {
       navigate('/login', { state: { returnTo: `/?${searchParams.toString()}` } });
@@ -237,12 +287,48 @@ export function JobsPage() {
     }
   };
 
+  const activeCount = chips.length;
+  const mobileFilterCount = chips.filter((chip) => chip.key !== 'q').length;
+  const advancedCount =
+    tagList(filters.tags).length + (filters.min_salary ? 1 : 0) + (filters.location_restriction ? 1 : 0);
+  const activeTags = new Set(tagList(filters.tags));
+
   return (
     <div>
-      <PageHeader
-        title="Remote jobs"
-        description="Find remote-eligible roles from companies hiring remotely."
-      />
+      <section className="mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 px-5 py-8 text-white shadow-sm sm:px-8 sm:py-10">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Remote jobs</h1>
+        <p className="mt-1 max-w-2xl text-sm text-emerald-50">
+          Find your next remote job from companies hiring remotely, updated daily.
+        </p>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyFilters();
+          }}
+          className="mt-5 flex flex-col gap-2 sm:flex-row"
+        >
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <Input
+              aria-label="Search jobs"
+              className="h-11 border-transparent bg-white pl-9 text-slate-900 shadow-md"
+              placeholder="Search by title, company or tag…"
+              value={draft.q}
+              onChange={(event) => setDraft({ ...draft, q: event.target.value })}
+            />
+          </div>
+          <Link
+            to={user ? '/console' : '/login'}
+            state={user ? undefined : { returnTo: '/console' }}
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-white px-4 text-sm font-semibold text-emerald-700 no-underline shadow-md hover:bg-emerald-50"
+          >
+            Post a job
+          </Link>
+        </form>
+      </section>
 
       <form
         onSubmit={applyFilters}
@@ -392,13 +478,13 @@ export function JobsPage() {
 
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <p className="text-sm text-slate-600" data-testid="job-count">
+          <p className="text-sm text-slate-600" data-testid="job-count" aria-live="polite">
             {jobsQuery.isError
               ? 'Could not load jobs'
               : jobsQuery.data
-                ? `${jobsQuery.data.pagination.total} ${
-                    jobsQuery.data.pagination.total === 1 ? 'job' : 'jobs'
-                  }${filters.q ? ` matching “${filters.q}”` : ''}`
+                ? `Showing ${jobs.length} of ${total} ${total === 1 ? 'job' : 'jobs'}${
+                    filters.q ? ` matching “${filters.q}”` : ''
+                  }`
                 : 'Loading jobs…'}
           </p>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -425,14 +511,20 @@ export function JobsPage() {
         </div>
 
         {jobsQuery.isLoading && (
-          <div className="grid gap-3 lg:grid-cols-2" role="status">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white" role="status">
             <span className="sr-only">Loading jobs</span>
-            {Array.from({ length: 6 }, (_, index) => (
-              <div key={index} className="card space-y-2 p-4">
-                <Skeleton className="h-4 w-2/3" />
-                <Skeleton className="h-3 w-1/3" />
-                <Skeleton className="h-3 w-1/2" />
-                <Skeleton className="h-3 w-1/4" />
+            {Array.from({ length: 8 }, (_, index) => (
+              <div
+                key={index}
+                className="flex items-center gap-3 border-b border-slate-100 p-3 last:border-b-0"
+              >
+                <Skeleton className="h-10 w-10 rounded-lg" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3.5 w-1/3" />
+                  <Skeleton className="h-3 w-1/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+                <Skeleton className="hidden h-7 w-16 sm:block" />
               </div>
             ))}
           </div>
@@ -451,10 +543,10 @@ export function JobsPage() {
 
         {jobsQuery.data && (
           <div
-            className={jobsQuery.isFetching ? 'opacity-60 transition-opacity' : undefined}
+            className={jobsQuery.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}
             aria-busy={jobsQuery.isFetching}
           >
-            {jobsQuery.data.data.length === 0 ? (
+            {jobs.length === 0 ? (
               <div className="card p-10 text-center">
                 <Search className="mx-auto mb-2 h-6 w-6 text-slate-400" aria-hidden="true" />
                 <h2 className="font-semibold text-slate-800">No jobs found</h2>
@@ -470,32 +562,49 @@ export function JobsPage() {
                 </Button>
               </div>
             ) : (
-              <div className="grid gap-3 lg:grid-cols-2">
-                {jobsQuery.data.data.map((job) => (
-                  <JobCard
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white" data-testid="job-list">
+                {jobs.map((job) => (
+                  <JobRow
                     key={job.id}
                     job={job}
+                    expanded={openJobId === job.id}
+                    onToggle={() => setOpenJobId((current) => (current === job.id ? null : job.id))}
+                    activeTags={activeTags}
+                    onTagClick={toggleTag}
                     saved={savedIds.has(job.id)}
                     onToggleSave={() => void handleToggleSave(job.id)}
                   />
                 ))}
               </div>
             )}
-            <PaginationBar
-              total={jobsQuery.data.pagination.total}
-              limit={jobsQuery.data.pagination.limit}
-              offset={jobsQuery.data.pagination.offset}
-              numbered
-              onPage={(offset) => {
-                const next = new URLSearchParams(searchParams);
-                const nextPage = offset / PAGE_SIZE + 1;
-                if (nextPage <= 1) next.delete('page');
-                else next.set('page', String(nextPage));
-                setSearchParams(next);
-              }}
-            />
-            {page > 1 && jobsQuery.data.data.length === 0 && (
-              <p className="mt-2 text-center text-sm text-slate-500">No jobs on this page.</p>
+
+            {jobs.length > 0 && (
+              <div ref={sentinel} className="mt-4 flex flex-col items-center gap-2">
+                {jobsQuery.hasNextPage && (
+                  <Button
+                    variant="secondary"
+                    loading={jobsQuery.isFetchingNextPage}
+                    onClick={() => void jobsQuery.fetchNextPage()}
+                  >
+                    Load more
+                  </Button>
+                )}
+                {jobsQuery.isFetchNextPageError && (
+                  <p className="text-sm text-rose-700">
+                    Could not load more jobs.{' '}
+                    <button
+                      type="button"
+                      className="font-medium underline"
+                      onClick={() => void jobsQuery.fetchNextPage()}
+                    >
+                      Retry
+                    </button>
+                  </p>
+                )}
+                {!jobsQuery.hasNextPage && (
+                  <p className="text-sm text-slate-500">You've reached the end.</p>
+                )}
+              </div>
             )}
           </div>
         )}

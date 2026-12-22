@@ -1,4 +1,4 @@
-import type { ApplicationStatus, EmploymentType, JobStatus, RemoteType, Salary } from '../api/types';
+import type { ApplicationStatus, EmploymentType, Job, JobStatus, RemoteType, Salary } from '../api/types';
 
 export function formatSalary(salary: Salary | null): string | null {
   if (!salary) return null;
@@ -32,6 +32,14 @@ export function formatRelativeDate(value: string | null | undefined, now: Date =
   if (days < 7) return future ? `in ${days}d` : `${days}d ago`;
   const weeks = Math.floor(days / 7);
   return future ? `in ${weeks}w` : `${weeks}w ago`;
+}
+
+export function jobDateLabel(
+  job: Pick<Job, 'status' | 'published_at' | 'expires_at'>,
+): { iso: string; prefix: string } | null {
+  if (job.status === 'published' && job.published_at) return { iso: job.published_at, prefix: '' };
+  if (job.expires_at) return { iso: job.expires_at, prefix: 'Expires ' };
+  return null;
 }
 
 export function formatDateTime(value: string | null | undefined): string {
