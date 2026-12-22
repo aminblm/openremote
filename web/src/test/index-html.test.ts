@@ -27,5 +27,11 @@ describe('static index.html', () => {
     expect(twelveTools.getAttribute('alt')).toBe('Featured on Twelve Tools');
     expect(twelveTools.getAttribute('width')).toBe('148');
     expect(twelveTools.getAttribute('height')).toBe('40');
+
+    const saasCity = badge(doc, 'https://saascity.io');
+    expect(saasCity.getAttribute('src')).toBe('https://saascity.io/badges/featured-dark.svg');
+    expect(saasCity.getAttribute('alt')).toBe('Featured on SaaSCity');
+    expect(saasCity.getAttribute('width')).toBe('150');
+    expect(saasCity.getAttribute('height')).toBe('54');
   });
 });
