@@ -10,6 +10,8 @@ describe('formatRelativeDate', () => {
     expect(formatRelativeDate('2026-01-15T09:00:00.000Z', now)).toBe('3h ago');
     expect(formatRelativeDate('2026-01-13T12:00:00.000Z', now)).toBe('2d ago');
     expect(formatRelativeDate('2025-12-25T12:00:00.000Z', now)).toBe('3w ago');
+    expect(formatRelativeDate('2026-01-15T12:05:00.000Z', now)).toBe('in 5m');
+    expect(formatRelativeDate('2026-01-20T12:00:00.000Z', now)).toBe('in 5d');
   });
 
   it('handles missing and invalid values', () => {

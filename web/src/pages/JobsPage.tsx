@@ -3,9 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronDown, Filter, Rss, Search, X } from 'lucide-react';
 import { api, errorMessage } from '../api/client';
-import type { JobList } from '../api/types';
+import type { EmploymentType, JobList, RemoteType } from '../api/types';
 import { useAuth } from '../auth';
 import { JobCard } from '../components/JobCard';
+import { employmentTypeLabel, remoteTypeLabel } from '../lib/format';
 import { useSavedJobs } from '../lib/useSavedJobs';
 import {
   Alert,
@@ -42,32 +43,47 @@ const EMPTY_FILTERS: FilterState = {
   sort: 'newest',
 };
 
+const FILTER_KEYS = [
+  'q',
+  'remote_type',
+  'employment_type',
+  'min_salary',
+  'location_restriction',
+  'sort',
+] as const;
+
 function readFilters(params: URLSearchParams): FilterState {
-  return {
-    q: params.get('q') ?? '',
-    remote_type: params.get('remote_type') ?? '',
-    employment_type: params.get('employment_type') ?? '',
-    tags: params.getAll('tags').join(','),
-    min_salary: params.get('min_salary') ?? '',
-    location_restriction: params.get('location_restriction') ?? '',
-    sort: params.get('sort') ?? 'newest',
-  };
+  const state: FilterState = { ...EMPTY_FILTERS };
+  for (const key of FILTER_KEYS) state[key] = params.get(key) ?? '';
+  state.tags = params.getAll('tags').join(',');
+  state.sort = params.get('sort') ?? 'newest';
+  return state;
 }
 
 function filtersToParams(state: FilterState): URLSearchParams {
   const next = new URLSearchParams();
-  const q = state.q.trim();
-  const fields: Array<[string, string]> = [
-    ['q', q],
-    ['remote_type', state.remote_type],
-    ['employment_type', state.employment_type],
-    ['tags', state.tags.trim()],
-    ['min_salary', state.min_salary.trim()],
-    ['location_restriction', state.location_restriction.trim()],
-  ];
-  for (const [key, value] of fields) if (value) next.set(key, value);
-  if (q && state.sort === 'relevance') next.set('sort', 'relevance');
+  for (const key of FILTER_KEYS) {
+    if (key === 'sort') continue;
+    const value = state[key].trim();
+    if (value) next.set(key, value);
+  }
+  const tags = state.tags.trim();
+  if (tags) next.set('tags', tags);
+  if (state.q.trim() && state.sort === 'relevance') next.set('sort', 'relevance');
   return next;
+}
+
+function appendDiscoveryParams(qs: URLSearchParams, params: URLSearchParams): void {
+  for (const key of FILTER_KEYS) {
+    const value = params.get(key);
+    if (value) qs.set(key, value);
+  }
+  const tags = params
+    .getAll('tags')
+    .flatMap((value) => value.split(','))
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (tags.length > 0) qs.set('tags', tags.join(','));
 }
 
 function tagList(value: string): string[] {
@@ -79,16 +95,7 @@ function tagList(value: string): string[] {
 
 export function buildJobsApiQuery(params: URLSearchParams, limit = PAGE_SIZE): URLSearchParams {
   const qs = new URLSearchParams();
-  for (const key of ['q', 'remote_type', 'employment_type', 'min_salary', 'location_restriction', 'sort']) {
-    const value = params.get(key);
-    if (value) qs.set(key, value);
-  }
-  const tags = params
-    .getAll('tags')
-    .flatMap((v) => v.split(','))
-    .map((v) => v.trim())
-    .filter(Boolean);
-  if (tags.length > 0) qs.set('tags', tags.join(','));
+  appendDiscoveryParams(qs, params);
   const pageRaw = Number(params.get('page') ?? '1');
   const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   if (page > 1) qs.set('offset', String((page - 1) * limit));
@@ -98,16 +105,7 @@ export function buildJobsApiQuery(params: URLSearchParams, limit = PAGE_SIZE): U
 
 export function feedUrl(params: URLSearchParams): string {
   const qs = new URLSearchParams();
-  for (const key of ['q', 'remote_type', 'employment_type', 'min_salary', 'location_restriction', 'sort']) {
-    const value = params.get(key);
-    if (value) qs.set(key, value);
-  }
-  const tags = params
-    .getAll('tags')
-    .flatMap((v) => v.split(','))
-    .map((v) => v.trim())
-    .filter(Boolean);
-  if (tags.length > 0) qs.set('tags', tags.join(','));
+  appendDiscoveryParams(qs, params);
   qs.set('limit', '50');
   return `/v1/jobs/feed?${qs.toString()}`;
 }
@@ -191,7 +189,7 @@ export function JobsPage() {
   };
 
   const removeChip = (key: keyof FilterState, value?: string) => {
-    const next = readFilters(searchParams);
+    const next = withDraft({});
     if (key === 'tags' && value !== undefined) {
       next.tags = tagList(next.tags)
         .filter((tag) => tag !== value)
@@ -207,17 +205,14 @@ export function JobsPage() {
   if (filters.remote_type) {
     chips.push({
       key: 'remote_type',
-      label: `Remote: ${filters.remote_type === 'hybrid' ? 'Hybrid' : 'Fully remote'}`,
+      label: `Remote: ${remoteTypeLabel(filters.remote_type as RemoteType)}`,
     });
   }
   if (filters.employment_type) {
-    const label =
-      filters.employment_type === 'part_time'
-        ? 'Part-time'
-        : filters.employment_type === 'contract'
-          ? 'Contract'
-          : 'Full-time';
-    chips.push({ key: 'employment_type', label: `Type: ${label}` });
+    chips.push({
+      key: 'employment_type',
+      label: `Type: ${employmentTypeLabel(filters.employment_type as EmploymentType)}`,
+    });
   }
   for (const tag of tagList(filters.tags)) chips.push({ key: 'tags', value: tag, label: `Tag: ${tag}` });
   if (filters.min_salary) chips.push({ key: 'min_salary', label: `Min salary: ${filters.min_salary}` });
@@ -226,6 +221,7 @@ export function JobsPage() {
   }
 
   const activeCount = chips.length;
+  const mobileFilterCount = chips.filter((chip) => chip.key !== 'q').length;
   const advancedCount =
     tagList(filters.tags).length + (filters.min_salary ? 1 : 0) + (filters.location_restriction ? 1 : 0);
 
@@ -271,7 +267,7 @@ export function JobsPage() {
               <button
                 type="button"
                 aria-label="Clear search"
-                onClick={() => commit(withDraft({ q: '' }))}
+                onClick={() => commit(withDraft({ q: '' }), true)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -287,11 +283,14 @@ export function JobsPage() {
             onClick={() => setMobileOpen((value) => !value)}
           >
             <Filter className="h-4 w-4" aria-hidden="true" />
-            Filters{activeCount > 0 ? ` (${activeCount})` : ''}
+            Filters{mobileFilterCount > 0 ? ` (${mobileFilterCount})` : ''}
           </Button>
         </div>
 
-        <div className={`mt-2 flex flex-wrap items-center gap-2 ${mobileOpen ? '' : 'hidden lg:flex'}`}>
+        <div
+          data-testid="filter-controls"
+          className={`mt-2 flex flex-wrap items-center gap-2 ${mobileOpen ? '' : 'hidden lg:flex'}`}
+        >
           <Select
             id="filter-remote"
             aria-label="Remote type"
@@ -462,11 +461,13 @@ export function JobsPage() {
                 <p className="mt-1 text-sm text-slate-600">
                   Try broadening your search or clearing filters.
                 </p>
-                {activeCount > 0 && (
-                  <Button variant="secondary" className="mt-4" onClick={clearFilters}>
-                    Clear filters
-                  </Button>
-                )}
+                <Button
+                  variant="secondary"
+                  className="mt-4"
+                  onClick={() => (activeCount > 0 ? clearFilters() : void jobsQuery.refetch())}
+                >
+                  {activeCount > 0 ? 'Clear filters' : 'Retry'}
+                </Button>
               </div>
             ) : (
               <div className="grid gap-3 lg:grid-cols-2">

@@ -21,14 +21,17 @@ export function formatRelativeDate(value: string | null | undefined, now: Date =
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
   const diff = now.getTime() - date.getTime();
-  if (diff < 60_000) return 'just now';
-  const minutes = Math.floor(diff / 60_000);
-  if (minutes < 60) return `${minutes}m ago`;
+  const future = diff < 0;
+  const abs = Math.abs(diff);
+  if (abs < 60_000) return 'just now';
+  const minutes = Math.floor(abs / 60_000);
+  if (minutes < 60) return future ? `in ${minutes}m` : `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return future ? `in ${hours}h` : `${hours}h ago`;
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return `${Math.floor(days / 7)}w ago`;
+  if (days < 7) return future ? `in ${days}d` : `${days}d ago`;
+  const weeks = Math.floor(days / 7);
+  return future ? `in ${weeks}w` : `${weeks}w ago`;
 }
 
 export function formatDateTime(value: string | null | undefined): string {

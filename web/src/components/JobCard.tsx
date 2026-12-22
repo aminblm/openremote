@@ -26,6 +26,12 @@ export function JobStatusBadge({ status }: { status: Job['status'] }) {
   return <Badge tone={JOB_STATUS_TONE[status]}>{jobStatusLabel(status)}</Badge>;
 }
 
+function jobDate(job: Job): { iso: string; prefix: string } | null {
+  if (job.status === 'published' && job.published_at) return { iso: job.published_at, prefix: '' };
+  if (job.expires_at) return { iso: job.expires_at, prefix: 'Expires ' };
+  return null;
+}
+
 export function JobCard({
   job,
   saved,
@@ -38,15 +44,13 @@ export function JobCard({
   showStatus?: boolean;
 }) {
   const salary = formatSalary(job.salary);
-  const date =
-    job.status === 'published' && job.published_at
-      ? { iso: job.published_at, prefix: '' }
-      : job.expires_at
-        ? { iso: job.expires_at, prefix: 'Expires ' }
-        : null;
+  const date = jobDate(job);
 
   return (
-    <article className="card relative flex h-full flex-col gap-2 p-4" data-testid="job-card">
+    <article
+      className="card relative flex h-full flex-col gap-2 p-4 transition-shadow hover:border-slate-300 hover:shadow-md"
+      data-testid="job-card"
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">

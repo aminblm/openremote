@@ -290,7 +290,10 @@ export function PaginationBar({
   return (
     <nav
       aria-label="Pagination"
-      className="mt-6 flex flex-col items-center justify-between gap-3 text-sm sm:flex-row"
+      className={cn(
+        'mt-6 flex items-center justify-between gap-3 text-sm',
+        numbered && 'flex-col sm:flex-row',
+      )}
     >
       <span className="text-slate-600">
         Page {page} of {totalPages} · {total} results
@@ -299,10 +302,11 @@ export function PaginationBar({
         <Button
           variant="secondary"
           size="sm"
+          aria-label="Previous page"
           disabled={offset <= 0}
           onClick={() => onPage(Math.max(0, offset - limit))}
         >
-          Previous
+          ‹
         </Button>
         {numbered && (
           <div className="hidden items-center gap-1 sm:flex">
@@ -330,10 +334,11 @@ export function PaginationBar({
         <Button
           variant="secondary"
           size="sm"
+          aria-label="Next page"
           disabled={offset + limit >= total}
           onClick={() => onPage(offset + limit)}
         >
-          Next
+          ›
         </Button>
       </div>
     </nav>

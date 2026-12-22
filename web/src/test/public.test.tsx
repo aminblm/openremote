@@ -7,6 +7,10 @@ import { server } from './server';
 import { baseUser, directoryEntry, ids, makeApplication, makeJob, report } from './fixtures';
 import { renderAnonymous, renderApp } from './utils';
 
+function last<T>(items: T[]): T {
+  return items[items.length - 1]!;
+}
+
 describe('public discovery', () => {
   it('renders jobs from URL filters and builds API/RSS URLs correctly', async () => {
     const requested: URL[] = [];
@@ -41,9 +45,9 @@ describe('public discovery', () => {
     expect(within(sort).getByRole('option', { name: 'Relevance' })).toBeInTheDocument();
     await user.selectOptions(sort, 'relevance');
     await waitFor(() => {
-      const last = requested[requested.length - 1]!;
-      expect(last.searchParams.get('sort')).toBe('relevance');
-      expect(last.searchParams.get('offset')).toBeNull();
+      const latest = last(requested);
+      expect(latest.searchParams.get('sort')).toBe('relevance');
+      expect(latest.searchParams.get('offset')).toBeNull();
     });
 
     // Submitting the advanced filter form rewrites the URL/query.
@@ -56,10 +60,10 @@ describe('public discovery', () => {
     await user.selectOptions(screen.getByLabelText('Remote type'), 'hybrid');
     await user.click(screen.getByRole('button', { name: 'Apply filters' }));
     await waitFor(() => {
-      const last = requested[requested.length - 1]!;
-      expect(last.searchParams.get('q')).toBe('backend');
-      expect(last.searchParams.get('tags')).toBe('TypeScript,Node');
-      expect(last.searchParams.get('remote_type')).toBe('hybrid');
+      const latest = last(requested);
+      expect(latest.searchParams.get('q')).toBe('backend');
+      expect(latest.searchParams.get('tags')).toBe('TypeScript,Node');
+      expect(latest.searchParams.get('remote_type')).toBe('hybrid');
     });
     expect(screen.getByText(/45 jobs/)).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Pagination' })).toHaveTextContent('Page 1 of 3');
@@ -67,7 +71,7 @@ describe('public discovery', () => {
     // Numbered pagination updates the offset.
     await user.click(screen.getByRole('button', { name: 'Page 2' }));
     await waitFor(() => {
-      expect(requested[requested.length - 1]!.searchParams.get('offset')).toBe('20');
+      expect(last(requested).searchParams.get('offset')).toBe('20');
     });
   });
 
@@ -103,13 +107,13 @@ describe('public discovery', () => {
     await user.click(screen.getByRole('button', { name: 'Remove filter Tag: react' }));
     await waitFor(() => {
       expect(screen.queryByText('Tag: react')).not.toBeInTheDocument();
-      expect(requested[requested.length - 1]!.searchParams.get('tags')).toBe('node');
+      expect(last(requested).searchParams.get('tags')).toBe('node');
     });
 
     await user.click(screen.getByRole('button', { name: 'Clear all' }));
     await waitFor(() => {
       expect(screen.queryByText('Search: designer')).not.toBeInTheDocument();
-      expect(requested[requested.length - 1]!.searchParams.get('q')).toBeNull();
+      expect(last(requested).searchParams.get('q')).toBeNull();
     });
   });
 
@@ -128,7 +132,7 @@ describe('public discovery', () => {
     await user.type(screen.getByLabelText('Keywords'), 'rust');
     await waitFor(
       () => {
-        expect(requested[requested.length - 1]!.searchParams.get('q')).toBe('rust');
+        expect(last(requested).searchParams.get('q')).toBe('rust');
       },
       { timeout: 2000 },
     );
@@ -139,9 +143,12 @@ describe('public discovery', () => {
     renderAnonymous('/');
 
     const toggle = await screen.findByRole('button', { name: /^Filters/ });
+    const controls = screen.getByTestId('filter-controls');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(controls).toHaveClass('hidden');
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(controls).not.toHaveClass('hidden');
   });
 
   it('shows an empty state when there are no matching jobs', async () => {
@@ -175,15 +182,15 @@ describe('public discovery', () => {
     await user.type(screen.getByLabelText('Search companies'), 'acme');
     await user.click(screen.getByRole('button', { name: /Search/ }));
     await waitFor(() => {
-      const last = requested[requested.length - 1]!;
-      expect(last.searchParams.get('q')).toBe('acme');
-      expect(last.searchParams.get('sort')).toBe('jobs');
+      const latest = last(requested);
+      expect(latest.searchParams.get('q')).toBe('acme');
+      expect(latest.searchParams.get('sort')).toBe('jobs');
     });
 
     await user.selectOptions(screen.getByLabelText('Sort by'), 'name');
     await waitFor(() => {
-      const last = requested[requested.length - 1]!;
-      expect(last.searchParams.get('sort')).toBe('name');
+      const latest = last(requested);
+      expect(latest.searchParams.get('sort')).toBe('name');
     });
   });
 
