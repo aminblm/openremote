@@ -47,27 +47,11 @@ function boolEnv(env: NodeJS.ProcessEnv, key: string, fallback: boolean): boolea
 const DEFAULT_POPULATE_SOURCE_URL = 'https://remotive.com/api/remote-jobs?category=software-dev';
 
 function populateSourceUrls(env: NodeJS.ProcessEnv): string[] {
-  const raw = env.POPULATE_SOURCE_URLS;
-  const urls =
-    raw === undefined || raw.trim() === ''
-      ? [DEFAULT_POPULATE_SOURCE_URL]
-      : raw
-          .split(',')
-          .map((url) => url.trim())
-          .filter((url) => url.length > 0);
-  if (urls.length === 0) return [DEFAULT_POPULATE_SOURCE_URL];
-  for (const url of urls) {
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      throw new Error(`Invalid URL for POPULATE_SOURCE_URLS: ${url}`);
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error(`Invalid URL for POPULATE_SOURCE_URLS: ${url}`);
-    }
-  }
-  return urls;
+  const urls = (env.POPULATE_SOURCE_URLS ?? '')
+    .split(',')
+    .map((url) => url.trim())
+    .filter((url) => url.length > 0);
+  return urls.length > 0 ? urls : [DEFAULT_POPULATE_SOURCE_URL];
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {

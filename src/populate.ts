@@ -292,9 +292,11 @@ export function parsePopulateFeed(payload: unknown, now: Date): ParsedPopulateFe
     const parsed = parsePopulateJob(item, nowMs);
     if (parsed) jobs.push(parsed);
   }
-  jobs.sort((a, b) => {
-    const byDate = b.publishedAt.getTime() - a.publishedAt.getTime();
-    return byDate !== 0 ? byDate : a.sourceUrl.localeCompare(b.sourceUrl);
-  });
+  jobs.sort(comparePopulateJobs);
   return { fetched, jobs };
+}
+
+export function comparePopulateJobs(a: PopulateJob, b: PopulateJob): number {
+  const byDate = b.publishedAt.getTime() - a.publishedAt.getTime();
+  return byDate !== 0 ? byDate : a.sourceUrl.localeCompare(b.sourceUrl);
 }

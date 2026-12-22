@@ -430,9 +430,17 @@ describe('populate endpoint', () => {
 
   it('returns 503 and writes nothing when any configured source fails', async () => {
     const goodJobs = [sourceJob({ id: 1, url: 'https://good.example/jobs/1' })];
+    let badMode: 'status' | 'invalid-json' | 'invalid-shape' = 'status';
     const fetchImpl = (async (input: RequestInfo | URL) => {
       if (String(input) === 'https://good.example/feed.json') return jsonResponse({ jobs: goodJobs });
-      return new Response('unavailable', { status: 502 });
+      switch (badMode) {
+        case 'status':
+          return new Response('unavailable', { status: 502 });
+        case 'invalid-json':
+          return new Response('{not-json', { status: 200, headers: { 'content-type': 'application/json' } });
+        case 'invalid-shape':
+          return jsonResponse({ jobs: 'not-an-array' });
+      }
     }) as typeof fetch;
 
     await withServer(
@@ -440,9 +448,12 @@ describe('populate endpoint', () => {
         const admin = await registerUser(server, 'admin@example.com');
         await makeAdmin(server, admin);
 
-        const res = await server.request('POST', '/v1/populate', { token: admin.token });
-        expect(res.status).toBe(503);
-        expect(res.body.status).toBe(503);
+        for (const mode of ['status', 'invalid-json', 'invalid-shape'] as const) {
+          badMode = mode;
+          const res = await server.request('POST', '/v1/populate', { token: admin.token });
+          expect(res.status).toBe(503);
+          expect(res.body.status).toBe(503);
+        }
 
         const companies = await server.pool.query('SELECT COUNT(*)::int AS count FROM companies');
         const jobs = await server.pool.query('SELECT COUNT(*)::int AS count FROM jobs');

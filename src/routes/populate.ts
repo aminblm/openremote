@@ -3,7 +3,12 @@ import type { AppContext } from '../context.js';
 import { withTransaction } from '../db.js';
 import { serviceUnavailable } from '../errors.js';
 import { requireAdmin } from '../middleware.js';
-import { parsePopulateFeed, PopulateSourceError, type ParsedPopulateFeed } from '../populate.js';
+import {
+  comparePopulateJobs,
+  parsePopulateFeed,
+  PopulateSourceError,
+  type ParsedPopulateFeed,
+} from '../populate.js';
 
 const POPULATE_MAX_NEW_JOBS = 50;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -15,6 +20,34 @@ interface CompanyRow {
   logo_url: string | null;
 }
 
+async function fetchPopulateFeed(
+  fetchImpl: typeof fetch,
+  sourceUrl: string,
+  now: Date,
+): Promise<ParsedPopulateFeed> {
+  let payload: unknown;
+  try {
+    const response = await fetchImpl(sourceUrl, {
+      method: 'GET',
+      headers: { accept: 'application/json', 'user-agent': 'openremote/1.0' },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`Source responded with ${response.status}`);
+    payload = await response.json();
+  } catch {
+    throw serviceUnavailable('Could not fetch jobs from source');
+  }
+
+  try {
+    return parsePopulateFeed(payload, now);
+  } catch (error) {
+    if (error instanceof PopulateSourceError) {
+      throw serviceUnavailable('Job source returned an invalid response');
+    }
+    throw error;
+  }
+}
+
 export function populateRouter(ctx: AppContext): Router {
   const router = Router();
   const { pool, config } = ctx;
@@ -24,38 +57,11 @@ export function populateRouter(ctx: AppContext): Router {
   router.post('/', async (req, res) => {
     const now = ctx.now();
     const feeds = await Promise.all(
-      config.populateSourceUrls.map(async (sourceUrl): Promise<ParsedPopulateFeed> => {
-        let payload: unknown;
-        try {
-          const response = await ctx.fetchImpl(sourceUrl, {
-            method: 'GET',
-            headers: { accept: 'application/json', 'user-agent': 'openremote/1.0' },
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-          });
-          if (!response.ok) throw new Error(`Source responded with ${response.status}`);
-          payload = await response.json();
-        } catch {
-          throw serviceUnavailable('Could not fetch jobs from source');
-        }
-
-        try {
-          return parsePopulateFeed(payload, now);
-        } catch (error) {
-          if (error instanceof PopulateSourceError) {
-            throw serviceUnavailable('Job source returned an invalid response');
-          }
-          throw error;
-        }
-      }),
+      config.populateSourceUrls.map((sourceUrl) => fetchPopulateFeed(ctx.fetchImpl, sourceUrl, now)),
     );
 
     const fetched = feeds.reduce((total, feed) => total + feed.fetched, 0);
-    const jobs = feeds
-      .flatMap((feed) => feed.jobs)
-      .sort((a, b) => {
-        const byDate = b.publishedAt.getTime() - a.publishedAt.getTime();
-        return byDate !== 0 ? byDate : a.sourceUrl.localeCompare(b.sourceUrl);
-      });
+    const jobs = feeds.flatMap((feed) => feed.jobs).sort(comparePopulateJobs);
 
     const summary = await withTransaction(pool, async (client) => {
       const urls = jobs.map((job) => job.sourceUrl);
