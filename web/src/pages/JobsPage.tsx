@@ -304,14 +304,6 @@ export function JobsPage() {
               className="h-10 w-auto"
             />
           </a>
-          <a href="https://twelve.tools" target="_blank" rel="noopener" className="inline-block">
-            <img
-              src="https://twelve.tools/badge2-dark.svg"
-              alt="Featured on Twelve Tools"
-              width={148}
-              height={40}
-            />
-          </a>
         </div>
         <form
           onSubmit={applyFilters}

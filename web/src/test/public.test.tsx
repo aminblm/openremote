@@ -153,10 +153,6 @@ describe('public discovery', () => {
       'href',
       'https://launchit.fast',
     );
-    expect(screen.getByRole('link', { name: 'Featured on Twelve Tools' })).toHaveAttribute(
-      'href',
-      'https://twelve.tools',
-    );
     expect(screen.queryByRole('button', { name: /More filters/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument();
   });
