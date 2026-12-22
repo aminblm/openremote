@@ -46,10 +46,11 @@ describe('public discovery', () => {
       expect(last.searchParams.get('offset')).toBeNull();
     });
 
-    // Submitting the filter form rewrites the URL/query.
+    // Submitting the advanced filter form rewrites the URL/query.
     const keywords = screen.getByLabelText('Keywords');
     await user.clear(keywords);
     await user.type(keywords, 'backend');
+    await user.click(screen.getByRole('button', { name: /More filters/ }));
     await user.clear(screen.getByLabelText('Tags'));
     await user.type(screen.getByLabelText('Tags'), 'TypeScript, Node');
     await user.selectOptions(screen.getByLabelText('Remote type'), 'hybrid');
@@ -62,6 +63,85 @@ describe('public discovery', () => {
     });
     expect(screen.getByText(/45 jobs/)).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Pagination' })).toHaveTextContent('Page 1 of 3');
+
+    // Numbered pagination updates the offset.
+    await user.click(screen.getByRole('button', { name: 'Page 2' }));
+    await waitFor(() => {
+      expect(requested[requested.length - 1]!.searchParams.get('offset')).toBe('20');
+    });
+  });
+
+  it('renders compact job cards without descriptions', async () => {
+    renderAnonymous('/');
+
+    expect(await screen.findByRole('heading', { name: 'Senior TypeScript Engineer' })).toBeInTheDocument();
+    const card = screen.getAllByTestId('job-card')[0]!;
+    expect(within(card).getByText('Acme Remote')).toBeInTheDocument();
+    expect(within(card).getByText('Fully remote')).toBeInTheDocument();
+    expect(within(card).getByText(/USD.*120.*160/)).toBeInTheDocument();
+    expect(screen.getByText('typescript')).toBeInTheDocument();
+    expect(screen.getByText('postgresql')).toBeInTheDocument();
+    expect(screen.queryByText(/Build a great remote job board/)).not.toBeInTheDocument();
+  });
+
+  it('shows removable chips for active filters and updates the query', async () => {
+    const requested: URL[] = [];
+    server.use(
+      http.get(api('/v1/jobs'), ({ request }) => {
+        requested.push(new URL(request.url));
+        return HttpResponse.json({ data: [makeJob()], pagination: { total: 1, limit: 20, offset: 0 } });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAnonymous('/?q=designer&remote_type=hybrid&tags=react,node');
+
+    expect(await screen.findByText('Search: designer')).toBeInTheDocument();
+    expect(screen.getByText('Remote: Hybrid')).toBeInTheDocument();
+    expect(screen.getByText('Tag: react')).toBeInTheDocument();
+    expect(screen.getByText('Tag: node')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Remove filter Tag: react' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Tag: react')).not.toBeInTheDocument();
+      expect(requested[requested.length - 1]!.searchParams.get('tags')).toBe('node');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Clear all' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Search: designer')).not.toBeInTheDocument();
+      expect(requested[requested.length - 1]!.searchParams.get('q')).toBeNull();
+    });
+  });
+
+  it('debounces keyword typing into a live query', async () => {
+    const requested: URL[] = [];
+    server.use(
+      http.get(api('/v1/jobs'), ({ request }) => {
+        requested.push(new URL(request.url));
+        return HttpResponse.json({ data: [makeJob()], pagination: { total: 1, limit: 20, offset: 0 } });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAnonymous('/');
+    await screen.findByRole('heading', { name: 'Senior TypeScript Engineer' });
+
+    await user.type(screen.getByLabelText('Keywords'), 'rust');
+    await waitFor(
+      () => {
+        expect(requested[requested.length - 1]!.searchParams.get('q')).toBe('rust');
+      },
+      { timeout: 2000 },
+    );
+  });
+
+  it('expands and collapses the filter bar', async () => {
+    const user = userEvent.setup();
+    renderAnonymous('/');
+
+    const toggle = await screen.findByRole('button', { name: /^Filters/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('shows an empty state when there are no matching jobs', async () => {
