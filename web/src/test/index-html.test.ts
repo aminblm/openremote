@@ -34,4 +34,12 @@ describe('static index.html', () => {
     expect(saasCity.getAttribute('width')).toBe('150');
     expect(saasCity.getAttribute('height')).toBe('54');
   });
+
+  it('includes the SaaSCity verification meta tag', () => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+
+    expect(doc.querySelector('meta[name="saascity-verify"]')?.getAttribute('content')).toBe(
+      'a1d944b41581f54d8700f523088beb3e',
+    );
+  });
 });
