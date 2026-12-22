@@ -1,23 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { ChevronDown, Filter, Rss, Search, X } from 'lucide-react';
+import { Rss, Search, X } from 'lucide-react';
 import { api, errorMessage } from '../api/client';
 import type { EmploymentType, JobList, RemoteType } from '../api/types';
 import { useAuth } from '../auth';
 import { JobRow } from '../components/JobRow';
 import { employmentTypeLabel, remoteTypeLabel } from '../lib/format';
 import { useSavedJobs } from '../lib/useSavedJobs';
-import {
-  Alert,
-  Button,
-  Field,
-  FilterChip,
-  Input,
-  Select,
-  Skeleton,
-  useToast,
-} from '../components/ui';
+import { Alert, Button, FilterChip, Input, Select, Skeleton, useToast } from '../components/ui';
 
 const PAGE_SIZE = 20;
 
@@ -115,8 +106,6 @@ export function JobsPage() {
   const { savedIds, toggle } = useSavedJobs();
   const { notify } = useToast();
   const [draft, setDraft] = useState<FilterState>(() => readFilters(searchParams));
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [openJobId, setOpenJobId] = useState<string | null>(null);
   const lastWritten = useRef<string | null>(null);
   const sentinel = useRef<HTMLDivElement | null>(null);
@@ -245,7 +234,6 @@ export function JobsPage() {
     setDraft(EMPTY_FILTERS);
     setOpenJobId(null);
     setSearchParams(new URLSearchParams());
-    setAdvancedOpen(false);
   };
 
   const removeChip = (key: keyof FilterState, value?: string) => {
@@ -286,6 +274,9 @@ export function JobsPage() {
     chips.push({ key: 'location_restriction', label: `Location: ${filters.location_restriction}` });
   }
 
+  const activeCount = chips.length;
+  const activeTags = new Set(tagList(filters.tags));
+
   const handleToggleSave = async (jobId: string) => {
     if (!user) {
       navigate('/login', { state: { returnTo: `/?${searchParams.toString()}` } });
@@ -298,12 +289,6 @@ export function JobsPage() {
     }
   };
 
-  const activeCount = chips.length;
-  const mobileFilterCount = chips.filter((chip) => chip.key !== 'q').length;
-  const advancedCount =
-    tagList(filters.tags).length + (filters.min_salary ? 1 : 0) + (filters.location_restriction ? 1 : 0);
-  const activeTags = new Set(tagList(filters.tags));
-
   return (
     <div>
       <section className="mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 px-5 py-8 text-white shadow-sm sm:px-8 sm:py-10">
@@ -312,42 +297,11 @@ export function JobsPage() {
           Find your next remote job from companies hiring remotely, updated daily.
         </p>
         <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            applyFilters();
-          }}
-          className="mt-5 flex flex-col gap-2 sm:flex-row"
+          onSubmit={applyFilters}
+          aria-label="Job filters"
+          className="mt-5 flex flex-wrap items-center gap-2"
         >
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <Input
-              aria-label="Search jobs"
-              className="h-11 border-transparent bg-white pl-9 text-slate-900 shadow-md"
-              placeholder="Search by title, company or tag…"
-              value={draft.q}
-              onChange={(event) => setDraft({ ...draft, q: event.target.value })}
-            />
-          </div>
-          <Link
-            to={user ? '/console' : '/login'}
-            state={user ? undefined : { returnTo: '/console' }}
-            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-white px-4 text-sm font-semibold text-emerald-700 no-underline shadow-md hover:bg-emerald-50"
-          >
-            Post a job
-          </Link>
-        </form>
-      </section>
-
-      <form
-        onSubmit={applyFilters}
-        aria-label="Job filters"
-        className="card mb-4 p-3 lg:sticky lg:top-16 lg:z-20"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
+          <div className="relative min-w-[220px] flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
@@ -355,7 +309,7 @@ export function JobsPage() {
             <Input
               id="filter-q"
               aria-label="Keywords"
-              className="pl-9 pr-9"
+              className="h-11 border-transparent bg-white pl-9 pr-9 text-slate-900 shadow-md"
               placeholder="Search jobs, companies, tags…"
               value={draft.q}
               onChange={(event) => setDraft({ ...draft, q: event.target.value })}
@@ -371,27 +325,10 @@ export function JobsPage() {
               </button>
             )}
           </div>
-
-          <Button
-            type="button"
-            variant="secondary"
-            className="lg:hidden"
-            aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen((value) => !value)}
-          >
-            <Filter className="h-4 w-4" aria-hidden="true" />
-            Filters{mobileFilterCount > 0 ? ` (${mobileFilterCount})` : ''}
-          </Button>
-        </div>
-
-        <div
-          data-testid="filter-controls"
-          className={`mt-2 flex flex-wrap items-center gap-2 ${mobileOpen ? '' : 'hidden lg:flex'}`}
-        >
           <Select
             id="filter-remote"
             aria-label="Remote type"
-            className="w-auto"
+            className="h-11 w-auto border-transparent bg-white text-slate-900 shadow-md"
             value={draft.remote_type}
             onChange={(event) => commit(withDraft({ remote_type: event.target.value }))}
           >
@@ -402,7 +339,7 @@ export function JobsPage() {
           <Select
             id="filter-employment"
             aria-label="Employment type"
-            className="w-auto"
+            className="h-11 w-auto border-transparent bg-white text-slate-900 shadow-md"
             value={draft.employment_type}
             onChange={(event) => commit(withDraft({ employment_type: event.target.value }))}
           >
@@ -411,81 +348,63 @@ export function JobsPage() {
             <option value="part_time">Part-time</option>
             <option value="contract">Contract</option>
           </Select>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-expanded={advancedOpen}
-            onClick={() => setAdvancedOpen((value) => !value)}
+          <Input
+            id="filter-tags"
+            aria-label="Tags"
+            className="h-11 w-40 border-transparent bg-white text-slate-900 shadow-md"
+            placeholder="Tags"
+            value={draft.tags}
+            onChange={(event) => setDraft({ ...draft, tags: event.target.value })}
+            onBlur={applyAdvanced}
+          />
+          <Input
+            id="filter-salary"
+            aria-label="Minimum salary"
+            type="number"
+            min={0}
+            className="h-11 w-32 border-transparent bg-white text-slate-900 shadow-md"
+            placeholder="Min salary"
+            value={draft.min_salary}
+            onChange={(event) => setDraft({ ...draft, min_salary: event.target.value })}
+            onBlur={applyAdvanced}
+          />
+          <Input
+            id="filter-location"
+            aria-label="Location restriction"
+            className="h-11 w-40 border-transparent bg-white text-slate-900 shadow-md"
+            placeholder="Location"
+            value={draft.location_restriction}
+            onChange={(event) => setDraft({ ...draft, location_restriction: event.target.value })}
+            onBlur={applyAdvanced}
+          />
+          <Link
+            to={user ? '/console' : '/login'}
+            state={user ? undefined : { returnTo: '/console' }}
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-white px-4 text-sm font-semibold text-emerald-700 no-underline shadow-md hover:bg-emerald-50"
           >
-            More filters{advancedCount > 0 ? ` (${advancedCount})` : ''}
-            <ChevronDown
-              className={`h-4 w-4 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
-              aria-hidden="true"
+            Post a job
+          </Link>
+        </form>
+      </section>
+
+      {chips.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-1.5" aria-label="Active filters">
+          {chips.map((chip) => (
+            <FilterChip
+              key={`${chip.key}:${chip.value ?? ''}`}
+              label={chip.label}
+              onRemove={() => removeChip(chip.key, chip.value)}
             />
-          </Button>
-        </div>
-
-        {advancedOpen && (
-          <div className="mt-3 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-[1fr_160px_1fr_auto]">
-            <Field label="Tags" htmlFor="filter-tags" hint="Comma-separated; Jobs must match all tags">
-              <Input
-                id="filter-tags"
-                value={draft.tags}
-                placeholder="typescript, postgresql"
-                onChange={(event) => setDraft({ ...draft, tags: event.target.value })}
-                onBlur={applyAdvanced}
-              />
-            </Field>
-            <Field label="Minimum salary" htmlFor="filter-salary">
-              <Input
-                id="filter-salary"
-                type="number"
-                min={0}
-                value={draft.min_salary}
-                onChange={(event) => setDraft({ ...draft, min_salary: event.target.value })}
-                onBlur={applyAdvanced}
-              />
-            </Field>
-            <Field label="Location restriction" htmlFor="filter-location">
-              <Input
-                id="filter-location"
-                value={draft.location_restriction}
-                placeholder="e.g. EU only"
-                onChange={(event) => setDraft({ ...draft, location_restriction: event.target.value })}
-                onBlur={applyAdvanced}
-              />
-            </Field>
-            <div className="flex items-end">
-              <Button type="submit" className="w-full">
-                Apply filters
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {chips.length > 0 && (
-          <div
-            className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"
-            aria-label="Active filters"
+          ))}
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="ml-1 text-xs font-medium text-emerald-700 hover:underline"
           >
-            {chips.map((chip) => (
-              <FilterChip
-                key={`${chip.key}:${chip.value ?? ''}`}
-                label={chip.label}
-                onRemove={() => removeChip(chip.key, chip.value)}
-              />
-            ))}
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="ml-1 text-xs font-medium text-emerald-700 hover:underline"
-            >
-              Clear all
-            </button>
-          </div>
-        )}
-      </form>
+            Clear all
+          </button>
+        </div>
+      )}
 
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-2">

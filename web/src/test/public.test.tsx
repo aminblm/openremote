@@ -20,7 +20,9 @@ describe('public discovery', () => {
         requested.push(url);
         const offset = Number(url.searchParams.get('offset') ?? '0');
         return HttpResponse.json({
-          data: [makeJob()],
+          data: [
+            makeJob({ id: offset === 0 ? ids.job : 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }),
+          ],
           pagination: { total: 45, limit: 20, offset },
         });
       }),
@@ -59,11 +61,9 @@ describe('public discovery', () => {
     const keywords = screen.getByLabelText('Keywords');
     await user.clear(keywords);
     await user.type(keywords, 'backend');
-    await user.click(screen.getByRole('button', { name: /More filters/ }));
     await user.clear(screen.getByLabelText('Tags'));
     await user.type(screen.getByLabelText('Tags'), 'TypeScript, Node');
     await user.selectOptions(screen.getByLabelText('Remote type'), 'hybrid');
-    await user.click(screen.getByRole('button', { name: 'Apply filters' }));
     await waitFor(() => {
       const latest = last(requested);
       expect(latest.searchParams.get('q')).toBe('backend');
@@ -138,17 +138,18 @@ describe('public discovery', () => {
     );
   });
 
-  it('expands and collapses the filter bar', async () => {
-    const user = userEvent.setup();
+  it('shows every filter inline with a single search bar', async () => {
     renderAnonymous('/');
+    await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' });
 
-    const toggle = await screen.findByRole('button', { name: /^Filters/ });
-    const controls = screen.getByTestId('filter-controls');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(controls).toHaveClass('hidden');
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(controls).not.toHaveClass('hidden');
+    expect(screen.getAllByLabelText('Keywords')).toHaveLength(1);
+    expect(screen.getByLabelText('Remote type')).toBeInTheDocument();
+    expect(screen.getByLabelText('Employment type')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tags')).toBeInTheDocument();
+    expect(screen.getByLabelText('Minimum salary')).toBeInTheDocument();
+    expect(screen.getByLabelText('Location restriction')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /More filters/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument();
   });
 
   it('expands a job row inline and records one view', async () => {
