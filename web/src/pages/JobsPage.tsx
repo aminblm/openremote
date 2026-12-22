@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Rss, Search, X } from 'lucide-react';
 import { api, errorMessage } from '../api/client';
@@ -299,17 +299,17 @@ export function JobsPage() {
         <form
           onSubmit={applyFilters}
           aria-label="Job filters"
-          className="mt-5 flex flex-wrap items-center gap-2"
+          className="mt-5 flex flex-wrap items-center gap-2 lg:flex-nowrap"
         >
-          <div className="relative min-w-[220px] flex-1">
+          <div className="relative min-w-[180px] flex-[2]">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
             />
             <Input
               id="filter-q"
               aria-label="Keywords"
-              className="h-11 border-transparent bg-white pl-9 pr-9 text-slate-900 shadow-md"
+              className="h-10 border-transparent bg-white pl-8 pr-8 text-xs text-slate-900 shadow-md"
               placeholder="Search jobs, companies, tags…"
               value={draft.q}
               onChange={(event) => setDraft({ ...draft, q: event.target.value })}
@@ -321,14 +321,14 @@ export function JobsPage() {
                 onClick={() => commit(withDraft({ q: '' }), true)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
           <Select
             id="filter-remote"
             aria-label="Remote type"
-            className="h-11 w-auto border-transparent bg-white text-slate-900 shadow-md"
+            className="h-10 w-auto max-w-[150px] border-transparent bg-white text-xs text-slate-900 shadow-md"
             value={draft.remote_type}
             onChange={(event) => commit(withDraft({ remote_type: event.target.value }))}
           >
@@ -339,7 +339,7 @@ export function JobsPage() {
           <Select
             id="filter-employment"
             aria-label="Employment type"
-            className="h-11 w-auto border-transparent bg-white text-slate-900 shadow-md"
+            className="h-10 w-auto max-w-[160px] border-transparent bg-white text-xs text-slate-900 shadow-md"
             value={draft.employment_type}
             onChange={(event) => commit(withDraft({ employment_type: event.target.value }))}
           >
@@ -351,7 +351,7 @@ export function JobsPage() {
           <Input
             id="filter-tags"
             aria-label="Tags"
-            className="h-11 w-40 border-transparent bg-white text-slate-900 shadow-md"
+            className="h-10 min-w-0 flex-1 border-transparent bg-white text-xs text-slate-900 shadow-md"
             placeholder="Tags"
             value={draft.tags}
             onChange={(event) => setDraft({ ...draft, tags: event.target.value })}
@@ -362,7 +362,7 @@ export function JobsPage() {
             aria-label="Minimum salary"
             type="number"
             min={0}
-            className="h-11 w-32 border-transparent bg-white text-slate-900 shadow-md"
+            className="h-10 w-24 border-transparent bg-white text-xs text-slate-900 shadow-md"
             placeholder="Min salary"
             value={draft.min_salary}
             onChange={(event) => setDraft({ ...draft, min_salary: event.target.value })}
@@ -371,19 +371,18 @@ export function JobsPage() {
           <Input
             id="filter-location"
             aria-label="Location restriction"
-            className="h-11 w-40 border-transparent bg-white text-slate-900 shadow-md"
+            className="h-10 min-w-0 flex-1 border-transparent bg-white text-xs text-slate-900 shadow-md"
             placeholder="Location"
             value={draft.location_restriction}
             onChange={(event) => setDraft({ ...draft, location_restriction: event.target.value })}
             onBlur={applyAdvanced}
           />
-          <Link
-            to={user ? '/console' : '/login'}
-            state={user ? undefined : { returnTo: '/console' }}
-            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-white px-4 text-sm font-semibold text-emerald-700 no-underline shadow-md hover:bg-emerald-50"
+          <button
+            type="submit"
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-white px-4 text-xs font-semibold text-emerald-700 shadow-md hover:bg-emerald-50"
           >
-            Post a job
-          </Link>
+            Search
+          </button>
         </form>
       </section>
 

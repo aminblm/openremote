@@ -72,6 +72,43 @@ function ApplyAction({ job, className }: { job: Job; className?: string }) {
   );
 }
 
+function TagPills({
+  tags,
+  activeTags,
+  onTagClick,
+  className,
+}: {
+  tags: string[];
+  activeTags: Set<string>;
+  onTagClick: (tag: string) => void;
+  className?: string;
+}) {
+  if (tags.length === 0) return null;
+  const visible = tags.slice(0, 4);
+  const extra = tags.length - visible.length;
+  return (
+    <div className={cn('flex flex-wrap items-center gap-1.5', className)}>
+      {visible.map((tag) => (
+        <button
+          key={tag}
+          type="button"
+          aria-pressed={activeTags.has(tag)}
+          onClick={() => onTagClick(tag)}
+          className={cn(
+            'rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors',
+            activeTags.has(tag)
+              ? 'bg-emerald-600 text-white'
+              : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-800',
+          )}
+        >
+          {tag}
+        </button>
+      ))}
+      {extra > 0 && <span className="text-[11px] text-slate-400">+{extra}</span>}
+    </div>
+  );
+}
+
 function JobMeta({ job, salary }: { job: Job; salary: string | null }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
@@ -116,8 +153,6 @@ export function JobRow({
   const viewed = useRef(false);
   const date = jobDateLabel(job);
   const salary = formatSalary(job.salary);
-  const visibleTags = job.tags.slice(0, 4);
-  const extraTags = job.tags.length - visibleTags.length;
   const featured = isFeaturedJob(job);
 
   useEffect(() => {
@@ -177,30 +212,21 @@ export function JobRow({
             />
           </button>
 
-          {job.tags.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {visibleTags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  aria-pressed={activeTags.has(tag)}
-                  onClick={() => onTagClick(tag)}
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors',
-                    activeTags.has(tag)
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-800',
-                  )}
-                >
-                  {tag}
-                </button>
-              ))}
-              {extraTags > 0 && <span className="text-[11px] text-slate-400">+{extraTags}</span>}
-            </div>
-          )}
+          <TagPills
+            tags={job.tags}
+            activeTags={activeTags}
+            onTagClick={onTagClick}
+            className="mt-1.5 md:hidden"
+          />
         </div>
 
         <div className="flex shrink-0 flex-col items-end gap-1 md:flex-row md:items-center md:gap-3">
+          <TagPills
+            tags={job.tags}
+            activeTags={activeTags}
+            onTagClick={onTagClick}
+            className="hidden max-w-[240px] justify-end md:flex"
+          />
           {date && (
             <time
               dateTime={date.iso}

@@ -82,9 +82,9 @@ describe('public discovery', () => {
     const card = screen.getAllByTestId('job-row')[0]!;
     expect(within(card).getByText('Acme Remote')).toBeInTheDocument();
     expect(within(card).getByText('Fully remote')).toBeInTheDocument();
-    expect(within(card).getByText(/USD.*120.*160/)).toBeInTheDocument();
-    expect(screen.getByText('typescript')).toBeInTheDocument();
-    expect(screen.getByText('postgresql')).toBeInTheDocument();
+    expect(within(card).getByText(/120k.*160k.*USD/)).toBeInTheDocument();
+    expect(within(card).getAllByText('typescript').length).toBeGreaterThan(0);
+    expect(within(card).getAllByText('postgresql').length).toBeGreaterThan(0);
     expect(screen.queryByText(/Build a great remote job board/)).not.toBeInTheDocument();
   });
 
@@ -148,6 +148,7 @@ describe('public discovery', () => {
     expect(screen.getByLabelText('Tags')).toBeInTheDocument();
     expect(screen.getByLabelText('Minimum salary')).toBeInTheDocument();
     expect(screen.getByLabelText('Location restriction')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /More filters/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument();
   });
@@ -222,7 +223,7 @@ describe('public discovery', () => {
     renderAnonymous('/');
 
     await screen.findByRole('button', { name: 'Senior TypeScript Engineer at Acme Remote' });
-    await user.click(screen.getByRole('button', { name: 'typescript' }));
+    await user.click(screen.getAllByRole('button', { name: 'typescript' })[0]!);
     await waitFor(() => expect(last(requested).searchParams.get('tags')).toBe('typescript'));
     expect(await screen.findByText('Tag: typescript')).toBeInTheDocument();
   });
@@ -349,7 +350,7 @@ describe('job detail', () => {
     renderAnonymous(`/jobs/${ids.job}`);
 
     expect(await screen.findByRole('heading', { name: 'Senior TypeScript Engineer' })).toBeInTheDocument();
-    expect(screen.getByText(/USD.*120.*160.*\/yr/)).toBeInTheDocument();
+    expect(screen.getByText(/120k.*160k.*USD\/yr/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Apply now' })).toHaveAttribute('href', `/jobs/${ids.job}/apply`);
 
     await waitFor(() => {

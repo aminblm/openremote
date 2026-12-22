@@ -1,13 +1,20 @@
 import type { ApplicationStatus, EmploymentType, Job, JobStatus, RemoteType, Salary } from '../api/types';
 
+function compactAmount(value: number): string {
+  const round = (amount: number, digits: number) => Math.round(amount * 10 ** digits) / 10 ** digits;
+  if (Math.abs(value) < 1000) return String(round(value, 2));
+  return `${round(value / 1000, 1)}k`;
+}
+
 export function formatSalary(salary: Salary | null): string | null {
   if (!salary) return null;
   const { min, max, currency, period } = salary;
   const suffix = period === 'year' ? '/yr' : period === 'month' ? '/mo' : '/hr';
-  const fmt = (n: number) => `${currency} ${n.toLocaleString()}`;
-  if (min !== null && max !== null) return `${fmt(min)} – ${fmt(max)}${suffix}`;
-  if (min !== null) return `From ${fmt(min)}${suffix}`;
-  if (max !== null) return `Up to ${fmt(max)}${suffix}`;
+  if (min !== null && max !== null) {
+    return `${compactAmount(min)} – ${compactAmount(max)} ${currency}${suffix}`;
+  }
+  if (min !== null) return `From ${compactAmount(min)} ${currency}${suffix}`;
+  if (max !== null) return `Up to ${compactAmount(max)} ${currency}${suffix}`;
   return null;
 }
 

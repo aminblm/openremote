@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRelativeDate } from '../lib/format';
+import { formatRelativeDate, formatSalary } from '../lib/format';
 
 describe('formatRelativeDate', () => {
   const now = new Date('2026-01-15T12:00:00.000Z');
@@ -18,5 +18,23 @@ describe('formatRelativeDate', () => {
     expect(formatRelativeDate(null, now)).toBe('—');
     expect(formatRelativeDate(undefined, now)).toBe('—');
     expect(formatRelativeDate('not-a-date', now)).toBe('—');
+  });
+});
+
+describe('formatSalary', () => {
+  it('compacts thousands and keeps the currency after the amount', () => {
+    expect(
+      formatSalary({ min: 1000, max: 2000, currency: 'USD', period: 'year' }),
+    ).toBe('1k – 2k USD/yr');
+    expect(
+      formatSalary({ min: 120000, max: 160000, currency: 'USD', period: 'year' }),
+    ).toBe('120k – 160k USD/yr');
+    expect(formatSalary({ min: 1500, max: null, currency: 'USD', period: 'hour' })).toBe(
+      'From 1.5k USD/hr',
+    );
+    expect(formatSalary({ min: 15, max: null, currency: 'USD', period: 'hour' })).toBe(
+      'From 15 USD/hr',
+    );
+    expect(formatSalary(null)).toBeNull();
   });
 });
