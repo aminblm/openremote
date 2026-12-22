@@ -59,6 +59,11 @@ describe('static index.html', () => {
     );
     expect(fazier.getAttribute('alt')).toBe('Fazier badge');
     expect(fazier.getAttribute('width')).toBe('250');
+
+    const turbo0 = badge(doc, 'https://turbo0.com/item/openremote');
+    expect(turbo0.getAttribute('src')).toBe('https://img.turbo0.com/badge-listed-light.svg');
+    expect(turbo0.getAttribute('alt')).toBe('Listed on Turbo0');
+    expect(turbo0.getAttribute('style')).toContain('height: 54px');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
