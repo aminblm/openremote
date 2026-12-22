@@ -990,9 +990,12 @@ paths:
       summary: Populate Companies and Jobs from recent remote software engineering listings (admin only)
       description: >-
         Fetches the newest unseen remote software engineering listings published in the last 30
-        days from every configured Remotive-shaped source (`POPULATE_SOURCE_URLS`, comma-separated),
-        capped at 50 new Jobs total per call. Inserts them as published Jobs with `apply_url` set
-        to the source listing URL and with the calling Admin as owner of newly created Companies.
+        days from every configured source (`POPULATE_SOURCE_URLS`, comma-separated), capped at 50
+        new Jobs total per call. Each source's response shape is detected automatically; Remotive,
+        Lever, Greenhouse, Ashby, Himalayas, RemoteOK, Jobicy, Arbeitnow, Working Nomads,
+        WeWorkRemotely RSS and Workable feeds are supported. Inserts them as published Jobs with
+        `apply_url` set to the source listing URL and with the calling Admin as owner of newly
+        created Companies.
         Companies dedupe case-insensitively by name (filling missing website/logo) and Jobs dedupe
         by `apply_url` across sources; existing Jobs are never modified. Writes happen in one
         transaction after all sources have been fetched and parsed. Returns 503 and writes nothing

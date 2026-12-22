@@ -5,13 +5,13 @@ import { serviceUnavailable } from '../errors.js';
 import { requireAdmin } from '../middleware.js';
 import {
   comparePopulateJobs,
-  parsePopulateFeed,
+  parsePopulateSource,
   PopulateSourceError,
   type ParsedPopulateFeed,
 } from '../populate.js';
 
 const POPULATE_MAX_NEW_JOBS = 50;
-const FETCH_TIMEOUT_MS = 10_000;
+const FETCH_TIMEOUT_MS = 20_000;
 const DAY_MS = 86_400_000;
 
 interface CompanyRow {
@@ -25,7 +25,7 @@ async function fetchPopulateFeed(
   sourceUrl: string,
   now: Date,
 ): Promise<ParsedPopulateFeed> {
-  let payload: unknown;
+  let body: string;
   try {
     const response = await fetchImpl(sourceUrl, {
       method: 'GET',
@@ -33,13 +33,13 @@ async function fetchPopulateFeed(
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`Source responded with ${response.status}`);
-    payload = await response.json();
+    body = await response.text();
   } catch {
     throw serviceUnavailable('Could not fetch jobs from source');
   }
 
   try {
-    return parsePopulateFeed(payload, now);
+    return parsePopulateSource(sourceUrl, body, now);
   } catch (error) {
     if (error instanceof PopulateSourceError) {
       throw serviceUnavailable('Job source returned an invalid response');

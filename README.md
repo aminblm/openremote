@@ -117,7 +117,7 @@ All configuration is via environment variables.
 | `RESET_TOKEN_TTL_SECONDS` | `3600` | Password reset token lifetime |
 | `DEFAULT_JOB_TTL_DAYS` | `30` | Default expiry set when a Job is published |
 | `APP_URL` | `http://localhost:3000` | Public origin for mail links and RSS feed links (trailing slash stripped) |
-| `POPULATE_SOURCE_URLS` | Remotive software-dev API | Comma-separated Admin-only `POST /v1/populate` upstream JSON feeds |
+| `POPULATE_SOURCE_URLS` | Remotive software-dev API | Comma-separated Admin-only `POST /v1/populate` upstream feeds; each response shape is detected automatically |
 | `WEB_DIST` | `web/dist` | Built SPA directory served by the API; if missing the server is API-only |
 | `FEATURED_JOB_TTL_DAYS` | `7` | Featured Job window in days (integer ≥ 1) |
 | `ANALYTICS_SECRET` | random per boot | Secret for HMAC visitor hashing in analytics; set it to keep hashes stable across restarts |
@@ -158,7 +158,7 @@ Base path `/v1`. All IDs are UUIDs; errors are RFC 9457 `application/problem+jso
 
 Auth signup and every new password sign-in return `202 { otp_required, challenge_token, expires_at }` and issue no tokens until the 6-digit code emailed to the address is submitted to `/v1/auth/otp/verify`. Existing sessions, refresh tokens, personal API tokens and password reset links do not require a new code. OTP delivery failures return `503` and resends before the cooldown return `429` with `Retry-After`.
 
-`POST /v1/populate` fetches the newest unseen remote software engineering listings published in the last 30 days from every feed in `POPULATE_SOURCE_URLS` (comma-separated Remotive-shaped JSON feeds), capped at 50 new Jobs total per call. It creates missing Companies with the calling Admin as owner, dedupes Companies case-insensitively by name and Jobs by `apply_url` across sources, leaves existing Jobs untouched, and returns `{ fetched, companies_created, jobs_created, skipped }` with `fetched` summed over all sources. Failure to fetch or parse any source returns `503` and writes nothing.
+`POST /v1/populate` fetches the newest unseen remote software engineering listings published in the last 30 days from every feed in `POPULATE_SOURCE_URLS` (comma-separated), capped at 50 new Jobs total per call. Each feed's shape is detected automatically: Remotive, Lever, Greenhouse, Ashby, Himalayas, RemoteOK, Jobicy, Arbeitnow, Working Nomads, WeWorkRemotely RSS and Workable responses are supported. It creates missing Companies with the calling Admin as owner, dedupes Companies case-insensitively by name and Jobs by `apply_url` across sources, leaves existing Jobs untouched, and returns `{ fetched, companies_created, jobs_created, skipped }` with `fetched` summed over all sources. Failure to fetch or parse any source returns `503` and writes nothing.
 
 ### Jobs at a glance
 
