@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Bookmark, Building2, Clock, ExternalLink, Flag, Mail, MapPin } from 'lucide-react';
@@ -70,6 +70,13 @@ export function JobDetailPage() {
 
   const loginFor = (target: string) => {
     navigate('/login', { state: { returnTo: target } });
+  };
+
+  const requireSignIn = (event: MouseEvent<HTMLAnchorElement>, returnTo: string) => {
+    if (user) return false;
+    event.preventDefault();
+    loginFor(returnTo);
+    return true;
   };
 
   if (jobQuery.isLoading) return <Spinner label="Loading job" />;
@@ -226,7 +233,11 @@ export function JobDetailPage() {
 
         <div className="mt-8 flex flex-col gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:items-center">
           {job.accepts_applications && isLive && !myApplication && (
-            <LinkButton href={`/jobs/${job.id}/apply`} variant="primary">
+            <LinkButton
+              href={`/jobs/${job.id}/apply`}
+              variant="primary"
+              onClick={(event) => requireSignIn(event, `/jobs/${job.id}/apply`)}
+            >
               Apply now
             </LinkButton>
           )}
@@ -243,19 +254,32 @@ export function JobDetailPage() {
               target="_blank"
               rel="noopener noreferrer"
               variant={job.accepts_applications && isLive ? 'secondary' : 'primary'}
-              onClick={beaconApplyClick}
+              onClick={(event) => {
+                if (requireSignIn(event, `/jobs/${job.id}`)) return;
+                beaconApplyClick();
+              }}
             >
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
               Apply on company site
             </LinkButton>
           )}
           {job.apply_email && (
-            <LinkButton href={`mailto:${job.apply_email}`} variant="secondary" onClick={beaconApplyClick}>
+            <LinkButton
+              href={`mailto:${job.apply_email}`}
+              variant="secondary"
+              onClick={(event) => {
+                if (requireSignIn(event, `/jobs/${job.id}`)) return;
+                beaconApplyClick();
+              }}
+            >
               <Mail className="h-4 w-4" aria-hidden="true" />
               Apply by email
             </LinkButton>
           )}
         </div>
+        {!user && isLive && (job.accepts_applications || job.apply_url || job.apply_email) && (
+          <p className="mt-3 text-xs text-slate-500">Sign in to apply.</p>
+        )}
         {job.accepts_applications && isLive && !myApplication && (
           <p className="mt-3 text-xs text-slate-500">Applications are handled through openremote.</p>
         )}

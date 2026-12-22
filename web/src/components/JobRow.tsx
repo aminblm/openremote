@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useId, useRef, type MouseEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Banknote, Bookmark, ChevronDown, MapPin } from 'lucide-react';
 import { api } from '../api/client';
 import type { Job } from '../api/types';
+import { useAuth } from '../auth';
 import {
   employmentTypeLabel,
   formatDateTime,
@@ -51,11 +52,25 @@ const APPLY_CLASS =
   'inline-flex items-center justify-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white no-underline hover:bg-emerald-700';
 
 function ApplyAction({ job, className }: { job: Job; className?: string }) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const target = applyTarget(job);
   if (!target) return null;
+
+  const requireSignIn = (event: MouseEvent<HTMLAnchorElement>, returnTo: string) => {
+    if (user) return false;
+    event.preventDefault();
+    navigate('/login', { state: { returnTo } });
+    return true;
+  };
+
   if (target.kind === 'internal') {
     return (
-      <Link to={target.to} className={cn(APPLY_CLASS, className)}>
+      <Link
+        to={target.to}
+        className={cn(APPLY_CLASS, className)}
+        onClick={(event) => requireSignIn(event, target.to)}
+      >
         Apply
       </Link>
     );
@@ -66,6 +81,7 @@ function ApplyAction({ job, className }: { job: Job; className?: string }) {
       target={target.kind === 'url' ? '_blank' : undefined}
       rel={target.kind === 'url' ? 'noopener noreferrer' : undefined}
       className={cn(APPLY_CLASS, className)}
+      onClick={(event) => requireSignIn(event, `/jobs/${job.id}`)}
     >
       Apply
     </a>

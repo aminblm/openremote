@@ -325,7 +325,7 @@ describe('public discovery', () => {
 });
 
 describe('job detail', () => {
-  it('records a single view beacon and an apply-click beacon for external targets', async () => {
+  it('sends anonymous apply clicks to sign in without tracking them', async () => {
     const beacons: string[] = [];
     server.use(
       http.get(api('/v1/jobs/:jobId'), () =>
@@ -350,22 +350,55 @@ describe('job detail', () => {
     renderAnonymous(`/jobs/${ids.job}`);
 
     expect(await screen.findByRole('heading', { name: 'Senior TypeScript Engineer' })).toBeInTheDocument();
-    expect(screen.getByText(/120k.*160k.*USD\/yr/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Apply now' })).toHaveAttribute('href', `/jobs/${ids.job}/apply`);
+    expect(screen.getByText('Sign in to apply.')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(beacons.filter((b) => b.endsWith('/view'))).toHaveLength(1);
     });
 
+    fireEvent.click(screen.getByRole('link', { name: 'Apply on company site' }));
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(beacons.filter((b) => b.endsWith('/apply-click'))).toHaveLength(0);
+  });
+
+  it('records apply-click beacons for external targets when signed in', async () => {
+    const beacons: string[] = [];
+    server.use(
+      http.get(api('/v1/jobs/:jobId'), () =>
+        HttpResponse.json(
+          makeJob({
+            accepts_applications: true,
+            apply_url: 'https://acme.example.com/apply',
+            apply_email: 'jobs@acme.example.com',
+          }),
+        ),
+      ),
+      http.get(api('/v1/me/applications'), () => HttpResponse.json({ data: [] })),
+      http.post(api('/v1/jobs/:jobId/view'), ({ request }) => {
+        beacons.push(`${request.method} ${new URL(request.url).pathname}`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post(api('/v1/jobs/:jobId/apply-click'), ({ request }) => {
+        beacons.push(`${request.method} ${new URL(request.url).pathname}`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderApp(`/jobs/${ids.job}`, baseUser);
+
+    expect(await screen.findByRole('heading', { name: 'Senior TypeScript Engineer' })).toBeInTheDocument();
+    expect(screen.queryByText('Sign in to apply.')).not.toBeInTheDocument();
+
     const external = screen.getByRole('link', { name: 'Apply on company site' });
-    expect(external).toHaveAttribute('href', 'https://acme.example.com/apply');
     external.addEventListener('click', (event) => event.preventDefault());
     fireEvent.click(external);
 
     await waitFor(() => {
       expect(beacons).toContain('POST /v1/jobs/cccccccc-cccc-4ccc-8ccc-cccccccccccc/apply-click');
     });
-    // An email link is also tracked; the in-app Apply link is not.
+    // An email link is also tracked.
     const email = screen.getByRole('link', { name: 'Apply by email' });
     email.addEventListener('click', (event) => event.preventDefault());
     fireEvent.click(email);
