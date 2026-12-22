@@ -64,6 +64,13 @@ describe('static index.html', () => {
     expect(turbo0.getAttribute('src')).toBe('https://img.turbo0.com/badge-listed-light.svg');
     expect(turbo0.getAttribute('alt')).toBe('Listed on Turbo0');
     expect(turbo0.getAttribute('style')).toContain('height: 54px');
+
+    const peerPush = badge(doc, 'https://peerpush.com/p/openremote');
+    expect(peerPush.getAttribute('src')).toBe('https://peerpush.com/p/openremote/badge.png');
+    expect(peerPush.getAttribute('alt')).toBe('Openremote on PeerPush');
+    expect(peerPush.getAttribute('width')).toBe('230');
+    expect(peerPush.getAttribute('height')).toBe('65');
+    expect(peerPush.getAttribute('loading')).toBe('lazy');
   });
 
   it('includes the SaaSCity verification meta tag', () => {
