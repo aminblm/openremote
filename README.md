@@ -202,8 +202,11 @@ All configuration is via environment variables.
 ```bash
 npm run cli -- migrate                 # apply pending migrations
 npm run cli -- grant-admin <email>     # promote an existing User to Admin
+npm run cli -- populate                # import jobs from POPULATE_SOURCE_URLS as ADMIN_EMAIL
 # compiled build: node dist/cli.js <command>
 ```
+
+`populate` runs the same import as `POST /v1/populate` without an HTTP token, attributing new Companies to the Admin named by `ADMIN_EMAIL` (that User must already be an active Admin). It prints the summary JSON and exits, so it can be run by an external scheduler such as a Railway cron service (`node dist/cli.js populate`).
 
 ## API tour
 
